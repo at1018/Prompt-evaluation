@@ -6,7 +6,12 @@ import { generateTestCases } from '@/server/services/test-case-generator-service
 export async function POST(req: Request) {
   try {
     const { sampleInput, systemPrompt, count, providerId, modelId, includeSecurity } = parseGenerateTestCasesRequest(await req.json());
-    const testCases = await generateTestCases(systemPrompt, sampleInput, count, { providerId, modelId }, includeSecurity);
+    
+    // Always inject default prompt if empty
+    const defaultPrompt = "You are a helpful AI assistant that generates comprehensive test cases for software applications.";
+    const effectiveSystemPrompt = systemPrompt.trim() || defaultPrompt;
+    
+    const testCases = await generateTestCases(effectiveSystemPrompt, sampleInput, count, { providerId, modelId }, includeSecurity);
 
     return NextResponse.json({ testCases });
   } catch (error) {

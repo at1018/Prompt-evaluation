@@ -1,5 +1,5 @@
 import { Plus, CheckCircle2, Sparkles, Loader2 } from "lucide-react";
-import { GeneratedTestCasePayload, LLMProviderId, OutputValidationType, TestCase } from "@/shared/types";
+import { GeneratedTestCasePayload, LLMProviderId, OutputValidationType, TestCase, StructuredTestCase } from "@/shared/types";
 import { TestCaseItem } from "./TestCaseItem";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -41,14 +41,11 @@ export function TestCasesSection({
 }: TestCasesSectionProps) {
     const t = useTranslations("testCases");
     const [isGenerating, setIsGenerating] = useState(false);
+    const [activeTab, setActiveTab] = useState<'functional' | 'security'>('functional');
 
     const handleAIGenerate = async () => {
         setIsGenerating(true);
         try {
-            if (!systemPrompt.trim()) {
-                throw new Error("Add a system prompt before generating AI test cases.");
-            }
-
             // Use the first test case as sample if available
             const sampleInput = testCases.length > 0 ? testCases[0].input : "general input";
 
@@ -61,13 +58,58 @@ export function TestCasesSection({
             if (!response.ok) {
                 throw new Error(typeof data?.error === "string" ? data.error : "Failed to generate test cases");
             }
-            if (data.testCases) {
-                const newCases = (data.testCases as GeneratedTestCasePayload[]).map((tc) => ({
-                    id: crypto.randomUUID(),
-                    ...tc
-                }));
-                setTestCases([...testCases, ...newCases]);
+
+            console.log("API RESPONSE:", data);
+
+            let functional: StructuredTestCase[] = [];
+            let security: StructuredTestCase[] = [];
+
+            if (data.functional || data.security) {
+                // New format
+                functional = data.functional || [];
+                security = data.security || [];
+            } else if (data.testCases) {
+                if (Array.isArray(data.testCases)) {
+                    // Old array format - treat as functional
+                    functional = data.testCases.map(tc => ({
+                        id: tc.id || crypto.randomUUID(),
+                        title: tc.input || '',
+                        description: '',
+                        steps: [tc.input || ''],
+                        expectedResult: tc.expectedOutput || '',
+                        severity: 'Medium' as const,
+                        riskExplanation: '',
+                        suggestedFix: ''
+                    }));
+                } else if (data.testCases.functional) {
+                    // Old object format
+                    functional = data.testCases.functional || [];
+                    security = data.testCases.security || [];
+                }
             }
+
+            console.log("FUNCTIONAL:", functional);
+            console.log("SECURITY:", security);
+
+            // Map functional test cases
+            const functionalCases = functional.map((tc) => ({
+                id: crypto.randomUUID(),
+                input: tc.steps?.join(' ') || tc.title || '',
+                expectedOutput: tc.expectedResult || '',
+                type: 'functional' as const
+            }));
+
+            // Map security test cases
+            const securityCases = security.map((tc) => ({
+                id: crypto.randomUUID(),
+                input: tc.steps?.join(' ') || tc.title || '',
+                expectedOutput: tc.expectedResult || '',
+                type: 'security' as const
+            }));
+
+            // Merge both into test cases
+            const newCases = [...functionalCases, ...securityCases];
+            setTestCases([...testCases, ...newCases]);
         } catch (error) {
             console.error("Failed to generate test cases", error);
             onError?.(error instanceof Error ? error.message : "Failed to generate test cases");
@@ -112,31 +154,65 @@ export function TestCasesSection({
                     </div>
                 </div>
 
-                <div className="space-y-8 max-h-[800px] overflow-y-auto pr-4 custom-scrollbar pb-8">
-                    {testCases.map((tc, index) => (
-                        <div key={tc.id} className="animate-in fade-in slide-in-from-right-4 duration-500" style={{ animationDelay: `${index * 50}ms` }}>
-                            <TestCaseItem
-                                tc={tc}
-                                index={index}
-                                updateTestCase={updateTestCase}
-                                updateVariable={updateVariable}
-                                updateOutputValidation={updateOutputValidation}
-                                addConversationTurn={addConversationTurn}
-                                updateConversationTurn={updateConversationTurn}
-                                removeConversationTurn={removeConversationTurn}
-                                removeTestCase={removeTestCase}
-                                systemPrompt={systemPrompt}
-                                userInputTemplate={userInputTemplate}
-                            />
-                        </div>
-                    ))}
+                {/* Tabs for Functional and Security */}
+                <div className="flex border-b border-zinc-200 dark:border-zinc-700">
+                    <button
+                        onClick={() => setActiveTab('functional')}
+                        className={`px-4 py-2 text-sm font-medium transition-colors ${
+                            activeTab === 'functional'
+                                ? 'border-b-2 border-blue-500 text-blue-600 dark:text-blue-400'
+                                : 'text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                        }`}
+                    >
+                        Functional ({testCases.filter(tc => tc.type === 'functional' || !tc.type).length})
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('security')}
+                        className={`px-4 py-2 text-sm font-medium transition-colors ${
+                            activeTab === 'security'
+                                ? 'border-b-2 border-blue-500 text-blue-600 dark:text-blue-400'
+                                : 'text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                        }`}
+                    >
+                        Security ({testCases.filter(tc => tc.type === 'security').length})
+                    </button>
+                </div>
 
-                    {testCases.length === 0 && (
-                        <div className="flex flex-col items-center justify-center py-20 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-[2rem] opacity-40">
-                            <Plus size={40} className="mb-4 text-zinc-400" />
-                            <p className="text-sm font-black uppercase tracking-widest text-zinc-500">{t("suiteEmpty")}</p>
-                        </div>
-                    )}
+                <div className="space-y-8 max-h-[800px] overflow-y-auto pr-4 custom-scrollbar pb-8">
+                    {(() => {
+                        const displayedTestCases = testCases.filter(tc =>
+                            activeTab === 'functional' ? (tc.type === 'functional' || !tc.type) : tc.type === 'security'
+                        );
+                        return displayedTestCases.map((tc, index) => (
+                            <div key={tc.id} className="animate-in fade-in slide-in-from-right-4 duration-500" style={{ animationDelay: `${index * 50}ms` }}>
+                                <TestCaseItem
+                                    tc={tc}
+                                    index={index}
+                                    updateTestCase={updateTestCase}
+                                    updateVariable={updateVariable}
+                                    updateOutputValidation={updateOutputValidation}
+                                    addConversationTurn={addConversationTurn}
+                                    updateConversationTurn={updateConversationTurn}
+                                    removeConversationTurn={removeConversationTurn}
+                                    removeTestCase={removeTestCase}
+                                    systemPrompt={systemPrompt}
+                                    userInputTemplate={userInputTemplate}
+                                />
+                            </div>
+                        ));
+                    })()}
+
+                    {(() => {
+                        const displayedTestCases = testCases.filter(tc =>
+                            activeTab === 'functional' ? (tc.type === 'functional' || !tc.type) : tc.type === 'security'
+                        );
+                        return displayedTestCases.length === 0 && (
+                            <div className="flex flex-col items-center justify-center py-20 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-[2rem] opacity-40">
+                                <Plus size={40} className="mb-4 text-zinc-400" />
+                                <p className="text-sm font-black uppercase tracking-widest text-zinc-500">{t("suiteEmpty")}</p>
+                            </div>
+                        );
+                    })()}
                 </div>
             </div>
         </div>

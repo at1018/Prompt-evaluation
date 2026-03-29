@@ -10,6 +10,7 @@ export interface TestCase {
     id: string;
     input: string;
     expectedOutput: string;
+    type?: 'functional' | 'security';
     variables?: Record<string, string>;
     outputValidation?: OutputValidationConfig;
     conversation?: ConversationTurn[];
@@ -101,6 +102,23 @@ export interface EvaluationRequest {
 export interface GeneratedTestCasePayload {
     input: string;
     expectedOutput: string;
+}
+
+export interface StructuredTestCase {
+    id: string;
+    title: string;
+    description: string;
+    steps: string[];
+    expectedResult: string;
+    severity: "Low" | "Medium" | "High";
+    riskExplanation: string;
+    suggestedFix: string;
+}
+
+export interface StructuredTestCasesResponse {
+    functional: StructuredTestCase[];
+    security: StructuredTestCase[];
+    raw?: string;
 }
 
 export interface OptimizePromptRequest {

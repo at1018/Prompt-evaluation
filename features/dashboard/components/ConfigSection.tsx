@@ -42,6 +42,7 @@ export function ConfigSection({
     const t = useTranslations("config");
     const [isOptimizing, setIsOptimizing] = useState(false);
     const [suggestion, setSuggestion] = useState<PromptOptimizationSuggestion | null>(null);
+    const [showSystemPrompt, setShowSystemPrompt] = useState(false);
 
     const handleOptimize = async () => {
         if (results.length === 0) return;
@@ -226,13 +227,23 @@ export function ConfigSection({
 
                         <div className="space-y-4">
                             <div className="space-y-2">
-                                <label className="block text-[10px] font-bold text-zinc-500 ml-1">{t("systemInstructions")}</label>
-                                <textarea
-                                    value={systemPrompt}
-                                    onChange={(e) => setSystemPrompt(e.target.value)}
-                                    className="custom-scrollbar w-full h-48 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 focus:outline-none focus:ring-4 focus:ring-teal-500/10 focus:border-teal-500 transition-all text-sm resize-none text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 font-medium leading-relaxed"
-                                    placeholder="Enter system prompt instructions..."
-                                />
+                                <div className="flex items-center justify-between">
+                                    <label className="block text-[10px] font-bold text-zinc-500 ml-1">{t("systemInstructions")}</label>
+                                    <button
+                                        onClick={() => setShowSystemPrompt(!showSystemPrompt)}
+                                        className="text-[10px] font-bold text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors"
+                                    >
+                                        {showSystemPrompt ? 'Hide' : 'Show'} System Prompt
+                                    </button>
+                                </div>
+                                {showSystemPrompt && (
+                                    <textarea
+                                        value={systemPrompt}
+                                        onChange={(e) => setSystemPrompt(e.target.value)}
+                                        className="custom-scrollbar w-full h-48 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 focus:outline-none focus:ring-4 focus:ring-teal-500/10 focus:border-teal-500 transition-all text-sm resize-none text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 font-medium leading-relaxed"
+                                        placeholder="Enter system prompt instructions..."
+                                    />
+                                )}
                             </div>
                             <div className="space-y-2">
                                 <label className="block text-[10px] font-bold text-zinc-500 ml-1">{t("userInputBlueprint")}</label>

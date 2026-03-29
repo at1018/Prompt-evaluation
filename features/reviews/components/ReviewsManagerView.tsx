@@ -8,6 +8,7 @@ import { useSavedRuns } from "@/features/runs/hooks/useSavedRuns";
 import { persistence, TestRun } from "@/shared/lib/persistence";
 import { createDefaultCaseReview } from "@/shared/lib/evaluation-factories";
 import { CaseReview, EvaluationResult, TestCase } from "@/shared/types";
+import { TestCaseTabs } from "@/shared/ui/TestCaseTabs";
 import { cn } from "@/shared/lib/utils";
 import { downloadFile } from "@/shared/lib/export";
 import { buildRunReportHtml, buildRunReportMarkdown } from "@/shared/lib/report";
@@ -416,6 +417,21 @@ function ReviewContentCard({
     label: string;
     content: string;
 }) {
+    // Special handling for Expected output - try to parse as structured test cases
+    if (label === "Expected output") {
+        return (
+            <div className="rounded-[1.75rem] border border-zinc-200 bg-white/70 p-4 dark:border-zinc-800 dark:bg-zinc-950/50">
+                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">
+                    {icon}
+                    {label}
+                </div>
+                <div className="mt-3">
+                    <TestCaseTabs rawText={content} />
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="rounded-[1.75rem] border border-zinc-200 bg-white/70 p-4 dark:border-zinc-800 dark:bg-zinc-950/50">
             <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">

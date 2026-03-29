@@ -88,14 +88,14 @@ export function DatasetsManagerView() {
                 />
 
                 <div className="flex flex-col gap-3 sm:flex-row">
-                    <buttonsetIsGenerateModalOpen(true)}
+                    <button
+                        onClick={() => setIsGenerateModalOpen(true)}
                         className="inline-flex items-center justify-center gap-2 rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-lg transition hover:translate-y-[-1px] dark:bg-orange-600"
                     >
                         <Sparkles size={16} />
                         Generate Test Cases
                     </button>
                     <button
-                        onClick={() => 
                         onClick={() => inputRef.current?.click()}
                         disabled={isImporting}
                         className="inline-flex items-center justify-center gap-2 rounded-2xl bg-zinc-900 px-5 py-3 text-sm font-black text-white shadow-lg transition hover:translate-y-[-1px] disabled:opacity-60 dark:bg-white dark:text-zinc-900"

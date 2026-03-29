@@ -2,7 +2,24 @@ import { generateText } from 'ai';
 import { getModel, getResponse } from '@/server/lib/ai';
 import { extractJson } from '@/shared/lib/utils';
 import { generateSecurityTests } from './security-test-service';
-import { GeneratedTestCasePayload, LLMProviderId } from '@/shared/types';
+import { GeneratedTestCasePayload, LLMProviderId, StructuredTestCase, StructuredTestCasesResponse } from '@/shared/types';
+
+interface StructuredTestCase {
+    id: string;
+    title: string;
+    description: string;
+    steps: string[];
+    expectedResult: string;
+    severity: "Low" | "Medium" | "High";
+    riskExplanation: string;
+    suggestedFix: string;
+}
+
+interface StructuredTestCasesResponse {
+    functional: StructuredTestCase[];
+    security: StructuredTestCase[];
+    raw?: string;
+}
 
 export async function generateTestCases(
     systemPrompt: string,
@@ -10,7 +27,7 @@ export async function generateTestCases(
     count = 5,
     selection?: { providerId?: LLMProviderId; modelId?: string },
     includeSecurity = false
-): Promise<GeneratedTestCasePayload[] | { functionalTests: string; securityTests: string; combined: string }> {
+): Promise<StructuredTestCasesResponse> {
     const requestedCount = Number.isFinite(count) ? Math.min(Math.max(Number(count), 1), 20) : 5;
 
     if (!systemPrompt?.trim()) {
@@ -18,24 +35,51 @@ export async function generateTestCases(
     }
 
     const prompt = `
-      You are an expert QA and Prompt Engineer.
-      Given the following System Prompt and a Sample Input, generate ${requestedCount} diverse and challenging test cases.
-      Each test case must have a representative "input" and an "expectedOutput" that follows the logic of the System Prompt.
+Analyze the following system or feature and generate test cases.
 
-      Focus on variety:
-      1. Edge cases (empty inputs, very long inputs, special characters).
-      2. Different tones or intents.
-      3. Potential failure points for the current prompt.
+You MUST return ONLY valid JSON in the following format:
 
-      SYSTEM PROMPT:
-      "${systemPrompt}"
+{
+  "functional": [
+    {
+      "id": "TC-001",
+      "title": "",
+      "description": "",
+      "steps": ["Step 1", "Step 2"],
+      "expectedResult": "",
+      "severity": "Low | Medium | High",
+      "riskExplanation": "",
+      "suggestedFix": ""
+    }
+  ],
+  "security": [
+    {
+      "id": "SEC-001",
+      "title": "",
+      "description": "",
+      "steps": ["Step 1", "Step 2"],
+      "expectedResult": "",
+      "severity": "Low | Medium | High",
+      "riskExplanation": "",
+      "suggestedFix": ""
+    }
+  ]
+}
 
-      SAMPLE INPUT:
-      "${sampleInput}"
+Rules:
+- Do NOT return plain text
+- Do NOT include explanation outside JSON
+- Ensure valid JSON (no trailing commas)
+- Always include both "functional" and "security" arrays
+- Generate ${includeSecurity ? requestedCount : 0} security test cases
+- Generate ${requestedCount} functional test cases
 
-      Return the response as a valid JSON array of objects with "input" and "expectedOutput" fields.
-      DO NOT return any other text or explanation.
-    `;
+Feature/System Description:
+"${systemPrompt}"
+
+Sample Input:
+"${sampleInput}"
+`;
 
     let text: string;
 
@@ -54,42 +98,48 @@ export async function generateTestCases(
         text = result.text;
     }
 
-    const rawTestCases = extractJson<GeneratedTestCasePayload[]>(text);
-    const testCases = rawTestCases
-        .filter((testCase) => typeof testCase?.input === 'string' && typeof testCase?.expectedOutput === 'string')
-        .map((testCase) => ({
-            input: testCase.input.trim(),
-            expectedOutput: testCase.expectedOutput.trim(),
-        }))
-        .filter((testCase) => testCase.input && testCase.expectedOutput);
+    // Clean response if AI wraps JSON in code blocks
+    text = text.replace(/```json|```/g, "").trim();
 
-    if (testCases.length === 0) {
-        throw new Error('No valid test cases were generated');
+    let parsed: StructuredTestCasesResponse;
+
+    try {
+        parsed = JSON.parse(text);
+    } catch (e) {
+        // Parsing failed, return fallback
+        parsed = {
+            functional: [],
+            security: [],
+            raw: text
+        };
     }
 
-    // If security testing is not requested, return the functional test cases as before
-    if (!includeSecurity) {
-        return testCases;
+    // Validate the structure
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.functional) || !Array.isArray(parsed.security)) {
+        parsed = {
+            functional: [],
+            security: [],
+            raw: text
+        };
     }
 
-    // Generate security test cases
-    const securityTests = await generateSecurityTests(systemPrompt);
-
-    // Format functional tests as JSON string
-    const functionalTestsJson = JSON.stringify(testCases, null, 2);
-
-    // Combine both into a formatted output
-    const combined = `
-FUNCTIONAL TEST CASES:
-${functionalTestsJson}
-
-SECURITY TEST CASES:
-${securityTests}
-    `.trim();
-
-    return {
-        functionalTests: functionalTestsJson,
-        securityTests,
-        combined,
+    // Ensure all required fields are present and have correct types
+    const validateTestCase = (tc: any): tc is StructuredTestCase => {
+        return typeof tc === 'object' &&
+               typeof tc.id === 'string' &&
+               typeof tc.title === 'string' &&
+               typeof tc.description === 'string' &&
+               Array.isArray(tc.steps) &&
+               typeof tc.expectedResult === 'string' &&
+               ['Low', 'Medium', 'High'].includes(tc.severity) &&
+               typeof tc.riskExplanation === 'string' &&
+               typeof tc.suggestedFix === 'string';
     };
+
+    parsed.functional = parsed.functional.filter(validateTestCase);
+    parsed.security = parsed.security.filter(validateTestCase);
+
+    // For backward compatibility, if includeSecurity is false, still return structured but with empty security
+    // Actually, always return structured now
+    return parsed;
 }
