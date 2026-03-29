@@ -1,36 +1,27 @@
-import { getEmbedding, getResponse } from '@/server/lib/ai';
-import { getRubricScores, getSemanticScore } from '@/server/lib/evaluator';
+import { getEmbedding } from '@/server/lib/ai';
 import { createFallbackEvaluationResult } from '@/shared/lib/evaluation-factories';
-import { validateStructuredOutput } from '@/server/services/output-validation';
 import { getModelDefinition, resolveProviderModelSelection } from '@/shared/constants/models';
-import { calculateOverallScore, calculateRubricScore } from '@/shared/lib/evaluation-summary';
+import { calculateOverallScore } from '@/shared/lib/evaluation-summary';
 import { clamp, chunk, cosineSimilarity, templateReplace } from '@/shared/lib/utils';
-import { EvaluationRequest, EvaluationResult, PerformanceMetrics } from '@/shared/types';
-
-function buildEvaluationPrompt(userInputTemplate: string, testCase: EvaluationRequest["testCases"][number]) {
-    const finalUserInput = templateReplace(userInputTemplate, testCase.variables || {});
-
-    if (testCase.conversation && testCase.conversation.length > 0) {
-        const transcript = testCase.conversation
-            .map((turn, index) => `${index + 1}. ${turn.role.toUpperCase()}: ${turn.content}`)
-            .join("\n");
-
-        return [
-            finalUserInput,
-            "",
-            "Conversation Transcript:",
-            transcript,
-            testCase.input ? `Final Scenario Goal: ${testCase.input}` : "",
-        ]
-            .filter(Boolean)
-            .join("\n");
-    }
-
-    return `${finalUserInput}\n\nContext: ${testCase.input}`;
-}
+import { EvaluationRequest, EvaluationResult } from '@/shared/types';
+import { buildPrompt } from '@/server/services/evaluation/build-prompt';
+import { callModel } from '@/server/services/evaluation/call-model';
+import { validateOutput } from '@/server/services/evaluation/validate-output';
+import { scoreResponse } from '@/server/services/evaluation/score-response';
+import { computeMetrics } from '@/server/services/evaluation/metrics';
+import { finalizeResult } from '@/server/services/evaluation/finalize-result';
+import { wrapProviderError } from '@/server/lib/provider-validation';
 
 export async function evaluatePrompt(request: EvaluationRequest): Promise<EvaluationResult[]> {
     const { systemPrompt, userInput, testCases, batchSize, threshold, modelId, providerId, rubrics = [] } = request;
+
+    // DEBUG: Log incoming request
+    console.log("🚨 DEBUG evaluatePrompt START:", {
+        providerId,
+        modelId,
+        systemPromptLength: systemPrompt?.length,
+        testCasesCount: testCases?.length,
+    });
 
     if (!systemPrompt?.trim()) {
         throw new Error('System prompt is required');
@@ -56,80 +47,93 @@ export async function evaluatePrompt(request: EvaluationRequest): Promise<Evalua
     }
 
     const selection = resolveProviderModelSelection(modelId, providerId);
+    
+    // DEBUG: Log FINAL provider selection
+    console.log("🔥 DEBUG FINAL PROVIDER SELECTION:", {
+        selectedProvider: selection.providerId,
+        selectedModel: selection.modelId,
+    });
+
     const modelMetadata = getModelDefinition(selection.modelId);
     const batches = chunk(sanitizedTestCases, safeBatchSize);
+
+    console.log(`[Evaluation Service] Starting evaluation with provider: ${selection.providerId}, model: ${selection.modelId}, test cases: ${sanitizedTestCases.length}`);
+
     const allResults: EvaluationResult[] = [];
 
     for (const batch of batches) {
-        const batchResults = await Promise.all(batch.map(async (testCase) => {
-            const startTime = Date.now();
+        const batchResults = await Promise.all(
+            batch.map(async (testCase) => {
+                const startTime = Date.now();
 
-            try {
-                const finalSystemPrompt = templateReplace(systemPrompt, testCase.variables || {});
-                const finalUserInput = buildEvaluationPrompt(userInput, testCase);
+                try {
+                    console.log(`[Evaluation Service] Evaluating test case: ${testCase.id}`);
+                    
+                    const finalSystemPrompt = templateReplace(systemPrompt, testCase.variables || {});
+                    const finalUserInput = buildPrompt(testCase, systemPrompt, userInput);
 
-                const [llmResult, expectedEmbedding] = await Promise.all([
-                    getResponse(finalSystemPrompt, finalUserInput, selection),
-                    getEmbedding(testCase.expectedOutput, selection),
-                ]);
+                    const modelOutput = await callModel(finalSystemPrompt, finalUserInput, selection);
+                    const { responseText, usage, latencyMs } = modelOutput;
 
-                const latencyMs = Date.now() - startTime;
-                const responseText = llmResult.text;
-                const usage = llmResult.usage;
+                    const validationCheck = validateOutput(responseText, testCase.outputValidation);
+                    const { semanticScore, rubricScore, rubricResults } = await scoreResponse(
+                        responseText,
+                        testCase.expectedOutput,
+                        rubrics,
+                        selection
+                    );
 
-                const [responseEmbedding, semanticScore, rubricResults] = await Promise.all([
-                    getEmbedding(responseText, selection),
-                    getSemanticScore(responseText, testCase.expectedOutput, selection),
-                    getRubricScores(responseText, testCase.expectedOutput, rubrics, selection),
-                ]);
-                const validation = validateStructuredOutput(responseText, testCase.outputValidation);
-                const rubricScore = calculateRubricScore(semanticScore, rubricResults);
-                const overallScore = calculateOverallScore(semanticScore, rubricScore, rubricResults);
+                    const overallScore = calculateOverallScore(semanticScore, rubricScore, rubricResults);
 
-                const similarity = clamp(cosineSimilarity(responseEmbedding, expectedEmbedding) * 100, 0, 100);
-                const promptTokens = usage?.inputTokens ?? 0;
-                const completionTokens = usage?.outputTokens ?? 0;
-                const totalTokens = usage?.totalTokens ?? promptTokens + completionTokens;
+                    const [responseEmbedding, expectedEmbedding] = await Promise.all([
+                        getEmbedding(responseText, selection),
+                        getEmbedding(testCase.expectedOutput, selection),
+                    ]);
 
-                const metrics: PerformanceMetrics = {
-                    latencyMs,
-                    tokens: {
-                        prompt: promptTokens,
-                        completion: completionTokens,
-                        total: totalTokens,
-                    },
-                    costUsd:
-                        ((promptTokens / 1_000_000) * (modelMetadata?.pricing.inputPer1M || 0)) +
-                        ((completionTokens / 1_000_000) * (modelMetadata?.pricing.outputPer1M || 0)),
-                };
+                    const similarity = clamp(cosineSimilarity(responseEmbedding, expectedEmbedding) * 100, 0, 100);
 
-                return {
-                    testCaseId: testCase.id,
-                    response: responseText,
-                    similarity,
-                    semanticScore,
-                    rubricScore,
-                    overallScore,
-                    status: overallScore >= safeThreshold && validation.passed ? 'pass' : 'fail',
-                    metrics,
-                    validation,
-                    rubricResults,
-                } satisfies EvaluationResult;
-            } catch (error: unknown) {
-                const message = error instanceof Error ? error.message : 'Unknown evaluation error';
+                    const metrics = computeMetrics(usage, latencyMs, modelMetadata?.pricing);
 
-                return createFallbackEvaluationResult({
-                    testCaseId: testCase.id,
-                    message,
-                    validationType: testCase.outputValidation?.type || 'none',
-                    validationEnabled: Boolean(testCase.outputValidation && testCase.outputValidation.type !== 'none'),
-                    latencyMs: Date.now() - startTime,
-                });
-            }
-        }));
+                    const finalized = finalizeResult({
+                        testCaseId: testCase.id,
+                        response: responseText,
+                        similarity,
+                        semanticScore,
+                        rubricScore,
+                        overallScore,
+                        validation: validationCheck.validation,
+                        rubricResults,
+                        metrics,
+                        threshold: safeThreshold,
+                    });
+
+                    console.log(`[Evaluation Service] Test case ${testCase.id} completed successfully, score: ${overallScore}`);
+                    return finalized as EvaluationResult;
+                } catch (error: unknown) {
+                    const message = error instanceof Error ? error.message : 'Unknown evaluation error';
+                    const latencyMs = Date.now() - startTime;
+
+                    console.error(`[Evaluation Service] Test case ${testCase.id} failed after ${latencyMs}ms:`, error);
+
+                    /**
+                     * PROVIDER-SPECIFIC ERROR ATTRIBUTION:
+                     * Include provider information in fallback result so users know which provider failed
+                     */
+                    return createFallbackEvaluationResult({
+                        testCaseId: testCase.id,
+                        message: `Provider (${selection.providerId}) error: ${message}`,
+                        validationType: testCase.outputValidation?.type || 'none',
+                        validationEnabled: Boolean(testCase.outputValidation && testCase.outputValidation.type !== 'none'),
+                        latencyMs,
+                    });
+                }
+            })
+        );
 
         allResults.push(...batchResults);
     }
 
+    console.log(`[Evaluation Service] Evaluation completed, results: ${allResults.length} test cases`);
     return allResults;
 }
+

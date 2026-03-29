@@ -29,7 +29,7 @@ export function SettingsManagerView() {
 
     const [draft, setDraft] = useState<AppSettings>(settings);
     const [isSaving, setIsSaving] = useState(false);
-    const modelsForDraftProvider = getModelsByProvider(draft.defaultProviderId || "bedrock");
+    const modelsForDraftProvider = draft.defaultProviderId ? getModelsByProvider(draft.defaultProviderId) : [];
 
     useEffect(() => {
         const timeoutId = window.setTimeout(() => {
@@ -126,7 +126,7 @@ export function SettingsManagerView() {
                         <div className="space-y-2">
                             <label className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Default provider</label>
                             <select
-                                value={draft.defaultProviderId || "bedrock"}
+                                value={draft.defaultProviderId || ""}
                                 onChange={(event) =>
                                     setDraft((current) => {
                                         const nextProviderId = event.target.value as LLMProviderId;

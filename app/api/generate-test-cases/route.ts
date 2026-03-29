@@ -5,8 +5,8 @@ import { generateTestCases } from '@/server/services/test-case-generator-service
 
 export async function POST(req: Request) {
   try {
-    const { sampleInput, systemPrompt, count, providerId, modelId } = parseGenerateTestCasesRequest(await req.json());
-    const testCases = await generateTestCases(systemPrompt, sampleInput, count, { providerId, modelId });
+    const { sampleInput, systemPrompt, count, providerId, modelId, includeSecurity } = parseGenerateTestCasesRequest(await req.json());
+    const testCases = await generateTestCases(systemPrompt, sampleInput, count, { providerId, modelId }, includeSecurity);
 
     return NextResponse.json({ testCases });
   } catch (error) {

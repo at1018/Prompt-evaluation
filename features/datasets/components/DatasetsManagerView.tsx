@@ -1,17 +1,19 @@
 "use client";
 
-import { Download, FileUp, FolderKanban, LibraryBig } from "lucide-react";
+import { Download, FileUp, FolderKanban, LibraryBig, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { useRouter } from "@/i18n/routing";
 import { useDashboardWorkspace } from "@/features/dashboard/providers/DashboardWorkspaceProvider";
 import { downloadFile, parseImportedSuites, suiteToCsv, suitesToJson } from "@/shared/lib/export";
 import { SectionHeading } from "@/shared/ui/SectionHeading";
 import { SurfaceCard } from "@/shared/ui/SurfaceCard";
+import { GenerateTestCasesModal } from "./GenerateTestCasesModal";
 
 export function DatasetsManagerView() {
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [isImporting, setIsImporting] = useState(false);
+    const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
     const { suites, loadSuite, deleteSuite, importSuites, pushToast } = useDashboardWorkspace();
 
     const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,7 +88,14 @@ export function DatasetsManagerView() {
                 />
 
                 <div className="flex flex-col gap-3 sm:flex-row">
+                    <buttonsetIsGenerateModalOpen(true)}
+                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-lg transition hover:translate-y-[-1px] dark:bg-orange-600"
+                    >
+                        <Sparkles size={16} />
+                        Generate Test Cases
+                    </button>
                     <button
+                        onClick={() => 
                         onClick={() => inputRef.current?.click()}
                         disabled={isImporting}
                         className="inline-flex items-center justify-center gap-2 rounded-2xl bg-zinc-900 px-5 py-3 text-sm font-black text-white shadow-lg transition hover:translate-y-[-1px] disabled:opacity-60 dark:bg-white dark:text-zinc-900"
@@ -151,6 +160,12 @@ export function DatasetsManagerView() {
                                         className="rounded-xl border border-zinc-200 px-4 py-2 text-xs font-black uppercase tracking-[0.2em] text-red-500 transition hover:bg-red-500/10 dark:border-zinc-700"
                                     >
                                         Delete
+
+            {/* Generate Test Cases Modal */}
+            <GenerateTestCasesModal
+                isOpen={isGenerateModalOpen}
+                onClose={() => setIsGenerateModalOpen(false)}
+            />
                                     </button>
                                 </div>
                             </div>

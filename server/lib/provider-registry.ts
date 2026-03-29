@@ -11,6 +11,7 @@ import {
     resolveProviderModelSelection,
 } from "@/shared/constants/models";
 import { LLMProviderId } from "@/shared/types";
+import { validateProviderConfiguration, wrapProviderError } from "@/server/lib/provider-validation";
 
 interface ProviderAdapter {
     id: LLMProviderId;
@@ -78,13 +79,15 @@ export function resolveLanguageSelection(selection?: ProviderModelSelection) {
     const resolved = resolveProviderModelSelection(selection?.modelId, selection?.providerId);
     const adapter = getProviderAdapter(resolved.providerId);
 
+    /**
+     * STRICT PROVIDER ROUTING: No fallback behavior.
+     * If the selected provider is not configured, throw an explicit error.
+     */
     if (!adapter.isConfigured()) {
-        const fallbackProviderId = getConfiguredProviders()[0] || DEFAULT_PROVIDER_ID;
-        const fallbackModelId = getModelsByProvider(fallbackProviderId)[0]?.id || resolved.modelId;
-        return {
-            providerId: fallbackProviderId,
-            modelId: fallbackModelId,
-        };
+        throw new Error(
+            `Selected provider "${resolved.providerId}" is not configured. ` +
+            `Please configure the required API keys or environment variables.`
+        );
     }
 
     return resolved;
@@ -94,22 +97,34 @@ export function resolveEmbeddingSelection(selection?: EmbeddingSelection) {
     const preferredProviderId = resolveProviderId(selection?.modelId, selection?.providerId);
     const preferredAdapter = getProviderAdapter(preferredProviderId);
 
-    if (preferredAdapter.supportsEmbeddings && preferredAdapter.isConfigured()) {
-        const embeddingModel = SUPPORTED_EMBEDDING_MODELS.find((model) => model.providerId === preferredProviderId);
-        if (embeddingModel) {
-            return {
-                providerId: preferredProviderId,
-                modelId: embeddingModel.id,
-            };
-        }
+    /**
+     * STRICT PROVIDER ROUTING: No fallback behavior.
+     * Validate that the provider is both configured and supports embeddings.
+     */
+    if (!preferredAdapter.isConfigured()) {
+        throw new Error(
+            `Selected provider "${preferredProviderId}" is not configured. ` +
+            `Please configure the required API keys or environment variables.`
+        );
     }
 
-    const configuredProviders = getConfiguredProvidersSet();
-    const fallbackEmbeddingModel = SUPPORTED_EMBEDDING_MODELS.find((model) => configuredProviders.has(model.providerId))
-        || SUPPORTED_EMBEDDING_MODELS[0];
+    if (!preferredAdapter.supportsEmbeddings) {
+        throw new Error(
+            `Selected provider "${preferredProviderId}" does not support embedding models. ` +
+            `Please select a provider that supports embeddings (openai, google, or bedrock).`
+        );
+    }
+
+    const embeddingModel = SUPPORTED_EMBEDDING_MODELS.find((model) => model.providerId === preferredProviderId);
+    if (!embeddingModel) {
+        throw new Error(
+            `No embedding model found for provider "${preferredProviderId}". ` +
+            `Please configure a supported embedding model.`
+        );
+    }
 
     return {
-        providerId: fallbackEmbeddingModel.providerId,
-        modelId: fallbackEmbeddingModel.id,
+        providerId: preferredProviderId,
+        modelId: embeddingModel.id,
     };
 }

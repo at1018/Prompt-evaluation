@@ -5,6 +5,9 @@
   "description": "Open-source, local-first prompt evaluation platform for private prompt testing, prompt comparison, structured output validation, and LLM QA workflows.",
   "author": "Promitly Contributors",
   "license": "MIT",
+  "bin": {
+    "promitly": "./cli/index.ts"
+  },
   "keywords": [
     "prompt-evaluation",
     "prompt-testing",
@@ -37,6 +40,8 @@
     "@aws-sdk/client-bedrock-runtime": "^3.1006.0",
     "ai": "^6.0.116",
     "clsx": "^2.1.1",
+    "commander": "^12.0.0",
+    "dotenv": "^16.4.5",
     "lucide-react": "^0.577.0",
     "next": "16.1.6",
     "next-intl": "^4.8.3",
@@ -56,6 +61,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.1.6",
     "tailwindcss": "^4",
+    "tsx": "^4.7.0",
     "typescript": "^5",
     "vitest": "^4.1.0"
   }

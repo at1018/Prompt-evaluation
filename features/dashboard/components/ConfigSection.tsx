@@ -104,17 +104,28 @@ export function ConfigSection({
                             </div>
                             <div className="space-y-2">
                                 <label className="block text-[10px] font-bold text-zinc-500 ml-1">{t("aiModelProvider")}</label>
-                                <select
-                                    value={modelId}
-                                    onChange={(e) => setModelId(e.target.value)}
-                                    className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm text-zinc-900 dark:text-zinc-100 transition-all font-medium"
-                                >
-                                    {modelsForProvider.map((model) => (
-                                        <option key={model.id} value={model.id}>
-                                            {model.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                {/* TEMPORARY: Hugging Face support for testing only */}
+                                {providerId === "huggingface" ? (
+                                    <input
+                                        type="text"
+                                        value={modelId}
+                                        onChange={(e) => setModelId(e.target.value)}
+                                        placeholder="distilgpt2"
+                                        className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm text-zinc-900 dark:text-zinc-100 transition-all font-medium"
+                                    />
+                                ) : (
+                                    <select
+                                        value={modelId}
+                                        onChange={(e) => setModelId(e.target.value)}
+                                        className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm text-zinc-900 dark:text-zinc-100 transition-all font-medium"
+                                    >
+                                        {modelsForProvider.map((model) => (
+                                            <option key={model.id} value={model.id}>
+                                                {model.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">

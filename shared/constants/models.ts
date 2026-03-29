@@ -161,16 +161,40 @@ export function getModelDefinition(modelId?: string) {
 }
 
 export function resolveProviderId(modelId?: string, providerId?: LLMProviderId): LLMProviderId {
-    return providerId || getModelDefinition(modelId)?.providerId || DEFAULT_PROVIDER_ID;
+    // DEBUG: Log input values
+    console.log("🔥 DEBUG resolveProviderId input:", { modelId, providerId });
+    
+    // STRICT: Do NOT fall back to DEFAULT_PROVIDER_ID
+    // If no provider specified, throw error instead of silently using bedrock
+    if (!providerId) {
+        console.log("❌ DEBUG resolveProviderId: Provider is required (not falling back to bedrock)");
+        throw new Error("Provider is required. Please select a provider.");
+    }
+
+    console.log("✅ DEBUG resolveProviderId returning:", providerId);
+    return providerId;
 }
 
 export function resolveModelId(modelId?: string, providerId?: LLMProviderId) {
+    // DEBUG: Log inputs
+    console.log("🔥 DEBUG resolveModelId input:", { modelId, providerId });
+
+    // If modelId is provided and it's a defined model, use it
     if (modelId && getModelDefinition(modelId)) {
+        console.log("✅ DEBUG resolveModelId: Using defined model:", modelId);
         return modelId;
     }
 
     const resolvedProviderId = resolveProviderId(modelId, providerId);
-    return getModelsByProvider(resolvedProviderId)[0]?.id || DEFAULT_MODEL_ID;
+    const firstModelForProvider = getModelsByProvider(resolvedProviderId)[0]?.id;
+    
+    if (firstModelForProvider) {
+        console.log("✅ DEBUG resolveModelId: Using first model for provider:", firstModelForProvider);
+        return firstModelForProvider;
+    }
+
+    // ERROR: No model found and no default available
+    throw new Error(`No model available for provider: ${resolvedProviderId}`);
 }
 
 export function resolveProviderModelSelection(modelId?: string, providerId?: LLMProviderId) {

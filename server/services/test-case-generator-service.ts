@@ -1,21 +1,22 @@
 import { generateText } from 'ai';
-import { getModel } from '@/server/lib/ai';
+import { getModel, getResponse } from '@/server/lib/ai';
 import { extractJson } from '@/shared/lib/utils';
+import { generateSecurityTests } from './security-test-service';
 import { GeneratedTestCasePayload, LLMProviderId } from '@/shared/types';
 
 export async function generateTestCases(
     systemPrompt: string,
     sampleInput: string,
     count = 5,
-    selection?: { providerId?: LLMProviderId; modelId?: string }
-): Promise<GeneratedTestCasePayload[]> {
+    selection?: { providerId?: LLMProviderId; modelId?: string },
+    includeSecurity = false
+): Promise<GeneratedTestCasePayload[] | { functionalTests: string; securityTests: string; combined: string }> {
     const requestedCount = Number.isFinite(count) ? Math.min(Math.max(Number(count), 1), 20) : 5;
 
     if (!systemPrompt?.trim()) {
         throw new Error('System prompt is required');
     }
 
-    const model = getModel(selection);
     const prompt = `
       You are an expert QA and Prompt Engineer.
       Given the following System Prompt and a Sample Input, generate ${requestedCount} diverse and challenging test cases.
@@ -36,11 +37,22 @@ export async function generateTestCases(
       DO NOT return any other text or explanation.
     `;
 
-    const { text } = await generateText({
-        model,
-        prompt,
-        temperature: 0.3,
-    });
+    let text: string;
+
+    if (selection?.providerId === "huggingface") {
+        // For Hugging Face, use getResponse (which routes through execution.ts)
+        const result = await getResponse(systemPrompt, prompt, selection);
+        text = result.text;
+    } else {
+        // For other providers, use the standard AI SDK
+        const model = getModel(selection);
+        const result = await generateText({
+            model,
+            prompt,
+            temperature: 0.3,
+        });
+        text = result.text;
+    }
 
     const rawTestCases = extractJson<GeneratedTestCasePayload[]>(text);
     const testCases = rawTestCases
@@ -55,5 +67,29 @@ export async function generateTestCases(
         throw new Error('No valid test cases were generated');
     }
 
-    return testCases;
+    // If security testing is not requested, return the functional test cases as before
+    if (!includeSecurity) {
+        return testCases;
+    }
+
+    // Generate security test cases
+    const securityTests = await generateSecurityTests(systemPrompt);
+
+    // Format functional tests as JSON string
+    const functionalTestsJson = JSON.stringify(testCases, null, 2);
+
+    // Combine both into a formatted output
+    const combined = `
+FUNCTIONAL TEST CASES:
+${functionalTestsJson}
+
+SECURITY TEST CASES:
+${securityTests}
+    `.trim();
+
+    return {
+        functionalTests: functionalTestsJson,
+        securityTests,
+        combined,
+    };
 }

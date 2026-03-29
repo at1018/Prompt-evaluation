@@ -1,0 +1,42 @@
+{
+  "prompt": {
+    "system": "You are a helpful assistant that summarizes articles.",
+    "user": "Summarize the following article: {{article}}"
+  },
+  "testCases": [
+    {
+      "id": "Test Case 1",
+      "input": "This is a sample article about technology.",
+      "expectedOutput": "The article discusses technology.",
+      "variables": {
+        "article": "This is a sample article about technology."
+      }
+    },
+    {
+      "id": "Test Case 2",
+      "input": "Another article about AI.",
+      "expectedOutput": "The article covers AI topics.",
+      "variables": {
+        "article": "Another article about AI."
+      }
+    }
+  ],
+  "threshold": 80,
+  "model": {
+    "id": "gpt-4o-mini",
+    "provider": "openai"
+  },
+  "batchSize": 2,
+  "rubrics": [
+    {
+      "name": "Relevance",
+      "description": "How relevant is the summary?",
+      "criteria": [
+        {
+          "description": "Summary captures main points",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

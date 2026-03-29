@@ -19,10 +19,15 @@ function parseProviderId(value: unknown): LLMProviderId | undefined {
         return undefined;
     }
 
-    if (["bedrock", "openai", "anthropic", "google"].includes(value)) {
+    // DEBUG: Log incoming provider value
+    console.log("🚨 DEBUG parseProviderId input:", value);
+
+    if (["bedrock", "openai", "anthropic", "google", "huggingface"].includes(value)) {
+        console.log("✅ DEBUG parseProviderId recognized:", value);
         return value as LLMProviderId;
     }
 
+    console.log("❌ DEBUG parseProviderId NOT recognized:", value);
     return undefined;
 }
 
@@ -180,6 +185,7 @@ export function parseGenerateTestCasesRequest(payload: unknown): {
     count: number;
     providerId?: LLMProviderId;
     modelId?: string;
+    includeSecurity?: boolean;
 } {
     if (!isObject(payload)) {
         throw new Error("Test case generation payload must be an object");
@@ -195,6 +201,7 @@ export function parseGenerateTestCasesRequest(payload: unknown): {
         count: typeof payload.count === "number" ? payload.count : Number(payload.count) || 5,
         providerId: parseProviderId(payload.providerId),
         modelId: typeof payload.modelId === "string" ? payload.modelId : undefined,
+        includeSecurity: typeof payload.includeSecurity === "boolean" ? payload.includeSecurity : false,
     };
 }
 

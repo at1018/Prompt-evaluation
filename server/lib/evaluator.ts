@@ -1,7 +1,8 @@
 import { generateText } from "ai";
-import { getModel } from "@/server/lib/ai";
+import { getModel, getResponse } from "@/server/lib/ai";
 import { extractJson, clamp } from "@/shared/lib/utils";
 import { LLMProviderId, RubricDefinition, RubricResult } from "@/shared/types";
+import { wrapProviderError } from "@/server/lib/provider-validation";
 
 interface EvaluatorModelSelection {
     providerId?: LLMProviderId;
@@ -29,21 +30,34 @@ export async function getSemanticScore(
     `;
 
     try {
-        const { text } = await generateText({
-            model: getModel(selection),
-            prompt,
-            temperature: 0,
-        });
+        console.log("[Semantic Score] Initiating semantic scoring...");
+        let text: string;
+
+        if (selection?.providerId === "huggingface") {
+            const result = await getResponse("", prompt, selection);
+            text = result.text;
+        } else {
+            const { text: generatedText } = await generateText({
+                model: getModel(selection),
+                prompt,
+                temperature: 0,
+            });
+            text = generatedText;
+        }
 
         const match = text.match(/\d{1,3}/);
         if (!match) {
+            console.warn("[Semantic Score] No numeric score found in response, returning 0");
             return 0;
         }
 
-        return clamp(Number.parseInt(match[0], 10), 0, 100);
+        const score = clamp(Number.parseInt(match[0], 10), 0, 100);
+        console.log(`[Semantic Score] Scoring completed: ${score}`);
+        return score;
     } catch (error) {
-        console.error("Semantic scoring error:", error);
-        return 0;
+        console.error("[Semantic Score] Error during semantic scoring:", error);
+        const wrappedError = wrapProviderError(error, selection?.providerId || "unknown");
+        throw wrappedError;
     }
 }
 
@@ -64,6 +78,7 @@ export async function getRubricScores(
     const enabledRubrics = rubrics.filter((rubric) => rubric.enabled);
 
     if (enabledRubrics.length === 0) {
+        console.log("[Rubric Scores] No enabled rubrics found, returning empty array");
         return [];
     }
 
@@ -92,14 +107,24 @@ export async function getRubricScores(
     `;
 
     try {
-        const { text } = await generateText({
-            model: getModel(selection),
-            prompt,
-            temperature: 0,
-        });
+        console.log(`[Rubric Scores] Initiating rubric scoring for ${enabledRubrics.length} rubrics...`);
+        let text: string;
+
+        if (selection?.providerId === "huggingface") {
+            const result = await getResponse("", prompt, selection);
+            text = result.text;
+        } else {
+            const { text: generatedText } = await generateText({
+                model: getModel(selection),
+                prompt,
+                temperature: 0,
+            });
+            text = generatedText;
+        }
 
         const payload = extractJson<RubricEvaluationResponse>(text);
-        return enabledRubrics.map((rubric) => {
+        
+        const results = enabledRubrics.map((rubric) => {
             const matchedResult = payload.rubricResults.find((item) => item.rubricId === rubric.id);
 
             return {
@@ -110,14 +135,12 @@ export async function getRubricScores(
                 reasoning: matchedResult?.reasoning || "No rubric reasoning returned.",
             };
         });
+
+        console.log(`[Rubric Scores] Rubric scoring completed for ${results.length} rubrics`);
+        return results;
     } catch (error) {
-        console.error("Rubric scoring error:", error);
-        return enabledRubrics.map((rubric) => ({
-            rubricId: rubric.id,
-            name: rubric.name,
-            weight: rubric.weight,
-            score: 0,
-            reasoning: "Rubric scoring failed.",
-        }));
+        console.error("[Rubric Scores] Error during rubric scoring:", error);
+        const wrappedError = wrapProviderError(error, selection?.providerId || "bedrock");
+        throw wrappedError;
     }
 }
