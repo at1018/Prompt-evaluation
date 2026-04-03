@@ -33,6 +33,7 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
     // Form state
     const [count, setCount] = useState(10);
     const [isLoading, setIsLoading] = useState(false);
+    const [loadingMessage, setLoadingMessage] = useState<string>("");
 
     // Results state
     const [generatedCases, setGeneratedCases] = useState<GeneratedTestCase[]>([]);
@@ -52,6 +53,10 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
      * Handle Generate button click
      */
     const handleGenerate = async () => {
+        if (isLoading) {
+            return;
+        }
+
         // Validate inputs
         if (testCases.length === 0) {
             setError("You need at least one example test case to generate more.");
@@ -65,66 +70,84 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
 
         setError(null);
         setIsLoading(true);
+        setLoadingMessage("Generating test cases...");
         setGeneratedCases([]);
         setSelectedCases(new Set());
         setActiveTab('functional');
 
+        let data: any = null;
+        const MAX_RETRIES = 3;
+
         try {
-            // Prepare examples from current test cases
-            const examples = testCases.map((tc) => ({
-                input: tc.input,
-                expected: tc.expectedOutput,
-            }));
+            const sampleInput = systemPrompt;
 
-            // Call API
-            const response = await fetch("/api/generate-test-cases", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    systemPrompt: userInput,
-                    sampleInput: systemPrompt,
-                    count,
-                    includeSecurity: true,
-                    examples, // Include examples in request
+            // Make parallel API calls for functional and security test cases independently
+            setLoadingMessage("Generating test cases...");
+
+            const [functionalRes, securityRes] = await Promise.all([
+                fetch("/api/generate-test-cases", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        sampleInput,
+                        systemPrompt: `${userInput} - Generate ONLY functional test cases`,
+                        count,
+                        includeSecurity: false,
+                        examples: testCases.map((tc) => ({ input: tc.input, expected: tc.expectedOutput })),
+                    }),
                 }),
-            });
 
-            if (!response.ok) {
-                const errorData = (await response.json()) as { error?: string };
-                throw new Error(errorData.error || `Failed with status ${response.status}`);
+                fetch("/api/generate-test-cases", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        sampleInput,
+                        systemPrompt: `${userInput} - Generate ONLY security test cases`,
+                        count,
+                        includeSecurity: true,
+                        examples: testCases.map((tc) => ({ input: tc.input, expected: tc.expectedOutput })),
+                    }),
+                })
+            ]);
+
+            // Parse both responses independently
+            const functionalData = await functionalRes.json();
+            const securityData = await securityRes.json();
+
+            console.log("FUNCTIONAL API RESPONSE:", functionalData);
+            console.log("SECURITY API RESPONSE:", securityData);
+
+            let functional = Array.isArray(functionalData?.functional)
+                ? functionalData.functional
+                : (functionalData?.testCases?.functional || functionalData?.data?.functional || []);
+
+            let security = Array.isArray(securityData?.security)
+                ? securityData.security
+                : (securityData?.testCases?.security || securityData?.data?.security || []);
+
+            console.log("FUNCTIONAL COUNT:", functional.length);
+            console.log("SECURITY COUNT:", security.length);
+
+            functional = Array.isArray(functional) ? functional : [];
+            security = Array.isArray(security) ? security : [];
+
+            const allCases = [...functional, ...security];
+
+            if (!allCases.length) {
+                console.warn("No test cases generated");
+                setError("No test cases were generated. Please try again.");
+                pushToast({
+                    title: "No results",
+                    message: "The model did not generate any test cases. Try adjusting your inputs.",
+                    variant: "error",
+                });
+                return;
             }
-
-            const result = (await response.json()) as any;
-            console.log("FULL API RESPONSE:", result);
-
-            // Handle multiple possible response formats
-            let functionalCases: any[] = [];
-            let securityCases: any[] = [];
-
-            if (result.testCases?.functional && result.testCases?.security) {
-                // Format 1: { testCases: { functional: [], security: [] } }
-                functionalCases = result.testCases.functional;
-                securityCases = result.testCases.security;
-            } else if (result.functional && result.security) {
-                // Format 2: { functional: [], security: [] }
-                functionalCases = result.functional;
-                securityCases = result.security;
-            } else if (result.data?.functional && result.data?.security) {
-                // Format 3: { data: { functional: [], security: [] } }
-                functionalCases = result.data.functional;
-                securityCases = result.data.security;
-            }
-
-            console.log("FUNCTIONAL:", functionalCases);
-            console.log("SECURITY:", securityCases);
 
             // Ensure arrays and add type field
-            functionalCases = Array.isArray(functionalCases) ? functionalCases.map(tc => ({
+            const processedFunctional = Array.isArray(functional) ? functional.map((tc: any) => ({
                 ...tc,
                 type: 'functional' as const,
-                // Ensure all required fields have defaults
                 id: tc.id || `func-${Date.now()}-${Math.random()}`,
                 title: tc.title || tc.input || "",
                 description: tc.description || "",
@@ -135,10 +158,9 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                 suggestedFix: tc.suggestedFix || tc.fix || "",
             })) : [];
 
-            securityCases = Array.isArray(securityCases) ? securityCases.map(tc => ({
+            const processedSecurity = Array.isArray(security) ? security.map((tc: any) => ({
                 ...tc,
                 type: 'security' as const,
-                // Ensure all required fields have defaults
                 id: tc.id || `sec-${Date.now()}-${Math.random()}`,
                 title: tc.title || tc.input || "",
                 description: tc.description || "",
@@ -149,29 +171,12 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                 suggestedFix: tc.suggestedFix || tc.fix || "",
             })) : [];
 
-            const allCases = [...functionalCases, ...securityCases];
-            console.log("ALL CASES:", allCases);
+            const finalCases = [...processedFunctional, ...processedSecurity];
+            console.log("FINAL CASES:", finalCases);
 
-            // Validate that we have properly structured test cases
-            if (allCases.length === 0) {
-                console.warn("No valid test cases generated");
-                setError("No test cases were generated. Please try again.");
-                pushToast({
-                    title: "No results",
-                    message: "The model did not generate any test cases. Try adjusting your inputs.",
-                    variant: "error",
-                });
-                return;
-            }
+            const validCases = finalCases.filter((tc: any) => tc.id && (tc.title || tc.input) && typeof tc.type === 'string');
 
-            // Additional validation - ensure each case has required fields
-            const validCases = allCases.filter(tc =>
-                tc.id &&
-                (tc.title || tc.input) &&
-                typeof tc.type === 'string'
-            );
-
-            if (validCases.length === 0) {
+            if (!validCases.length) {
                 console.warn("No valid test cases after validation");
                 setError("Generated test cases are invalid. Please try again.");
                 pushToast({
@@ -182,14 +187,12 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                 return;
             }
 
-            console.log("VALID CASES:", validCases.length);
             setGeneratedCases(validCases);
-            // Auto-select all generated cases
             setSelectedCases(new Set(validCases.map((_, i) => i)));
 
             pushToast({
                 title: "Generated successfully",
-                message: `Created ${validCases.length} test case${validCases.length === 1 ? "" : "s"} (${functionalCases.length} functional, ${securityCases.length} security). Review and add them below.`,
+                message: `Created ${validCases.length} test case${validCases.length === 1 ? "" : "s"} (${processedFunctional.length} functional, ${processedSecurity.length} security). Review and add them below.`,
                 variant: "success",
             });
         } catch (err) {
@@ -203,6 +206,7 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
             });
         } finally {
             setIsLoading(false);
+            setLoadingMessage("");
         }
     };
 
@@ -382,6 +386,13 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                             {error && (
                                 <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-950/30">
                                     <p className="text-sm font-semibold text-red-700 dark:text-red-200">{error}</p>
+                                </div>
+                            )}
+
+                            {/* Loading status */}
+                            {loadingMessage && (
+                                <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900/50 dark:bg-blue-950/30">
+                                    <p className="text-sm font-semibold text-blue-700 dark:text-blue-200">{loadingMessage}</p>
                                 </div>
                             )}
 
