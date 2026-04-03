@@ -6,8 +6,20 @@ import { useDashboardWorkspace } from "@/features/dashboard/providers/DashboardW
 import { SurfaceCard } from "@/shared/ui/SurfaceCard";
 
 interface GeneratedTestCase {
-    input: string;
-    expected: string;
+    id: string;
+    title: string;
+    description: string;
+    steps: string[];
+    expectedResult: string;
+    severity: "Low" | "Medium" | "High";
+    riskExplanation: string;
+    suggestedFix: string;
+    type: 'functional' | 'security';
+    // Legacy fields for backward compatibility
+    input?: string;
+    expected?: string;
+    risk?: string;
+    fix?: string;
 }
 
 interface GenerateTestCasesModalProps {
@@ -25,12 +37,16 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
     // Results state
     const [generatedCases, setGeneratedCases] = useState<GeneratedTestCase[]>([]);
     const [selectedCases, setSelectedCases] = useState<Set<number>>(new Set());
+    const [activeTab, setActiveTab] = useState<'functional' | 'security'>('functional');
 
     // Error state
     const [error, setError] = useState<string | null>(null);
 
     const isGenerating = isLoading;
     const hasGenerated = generatedCases.length > 0;
+    const functionalCases = generatedCases.filter(tc => tc.type === 'functional');
+    const securityCases = generatedCases.filter(tc => tc.type === 'security');
+    const currentCases = activeTab === 'functional' ? functionalCases : securityCases;
 
     /**
      * Handle Generate button click
@@ -51,6 +67,7 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
         setIsLoading(true);
         setGeneratedCases([]);
         setSelectedCases(new Set());
+        setActiveTab('functional');
 
         try {
             // Prepare examples from current test cases
@@ -60,15 +77,17 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
             }));
 
             // Call API
-            const response = await fetch("/api/generate-tests", {
+            const response = await fetch("/api/generate-test-cases", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                    prompt: userInput,
-                    examples,
+                    systemPrompt: userInput,
+                    sampleInput: systemPrompt,
                     count,
+                    includeSecurity: true,
+                    examples, // Include examples in request
                 }),
             });
 
@@ -77,13 +96,65 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                 throw new Error(errorData.error || `Failed with status ${response.status}`);
             }
 
-            const result = (await response.json()) as { success: boolean; data: GeneratedTestCase[] };
+            const result = (await response.json()) as any;
+            console.log("FULL API RESPONSE:", result);
 
-            if (!result.success || !Array.isArray(result.data)) {
-                throw new Error("Invalid response format from server");
+            // Handle multiple possible response formats
+            let functionalCases: any[] = [];
+            let securityCases: any[] = [];
+
+            if (result.testCases?.functional && result.testCases?.security) {
+                // Format 1: { testCases: { functional: [], security: [] } }
+                functionalCases = result.testCases.functional;
+                securityCases = result.testCases.security;
+            } else if (result.functional && result.security) {
+                // Format 2: { functional: [], security: [] }
+                functionalCases = result.functional;
+                securityCases = result.security;
+            } else if (result.data?.functional && result.data?.security) {
+                // Format 3: { data: { functional: [], security: [] } }
+                functionalCases = result.data.functional;
+                securityCases = result.data.security;
             }
 
-            if (result.data.length === 0) {
+            console.log("FUNCTIONAL:", functionalCases);
+            console.log("SECURITY:", securityCases);
+
+            // Ensure arrays and add type field
+            functionalCases = Array.isArray(functionalCases) ? functionalCases.map(tc => ({
+                ...tc,
+                type: 'functional' as const,
+                // Ensure all required fields have defaults
+                id: tc.id || `func-${Date.now()}-${Math.random()}`,
+                title: tc.title || tc.input || "",
+                description: tc.description || "",
+                steps: Array.isArray(tc.steps) ? tc.steps : [],
+                expectedResult: tc.expectedResult || tc.expected || "",
+                severity: tc.severity || "Low",
+                riskExplanation: tc.riskExplanation || tc.risk || "",
+                suggestedFix: tc.suggestedFix || tc.fix || "",
+            })) : [];
+
+            securityCases = Array.isArray(securityCases) ? securityCases.map(tc => ({
+                ...tc,
+                type: 'security' as const,
+                // Ensure all required fields have defaults
+                id: tc.id || `sec-${Date.now()}-${Math.random()}`,
+                title: tc.title || tc.input || "",
+                description: tc.description || "",
+                steps: Array.isArray(tc.steps) ? tc.steps : [],
+                expectedResult: tc.expectedResult || tc.expected || "",
+                severity: tc.severity || "Low",
+                riskExplanation: tc.riskExplanation || tc.risk || "",
+                suggestedFix: tc.suggestedFix || tc.fix || "",
+            })) : [];
+
+            const allCases = [...functionalCases, ...securityCases];
+            console.log("ALL CASES:", allCases);
+
+            // Validate that we have properly structured test cases
+            if (allCases.length === 0) {
+                console.warn("No valid test cases generated");
                 setError("No test cases were generated. Please try again.");
                 pushToast({
                     title: "No results",
@@ -93,16 +164,36 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                 return;
             }
 
-            setGeneratedCases(result.data);
+            // Additional validation - ensure each case has required fields
+            const validCases = allCases.filter(tc =>
+                tc.id &&
+                (tc.title || tc.input) &&
+                typeof tc.type === 'string'
+            );
+
+            if (validCases.length === 0) {
+                console.warn("No valid test cases after validation");
+                setError("Generated test cases are invalid. Please try again.");
+                pushToast({
+                    title: "Invalid results",
+                    message: "The generated test cases are malformed. Please try again.",
+                    variant: "error",
+                });
+                return;
+            }
+
+            console.log("VALID CASES:", validCases.length);
+            setGeneratedCases(validCases);
             // Auto-select all generated cases
-            setSelectedCases(new Set(result.data.map((_, i) => i)));
+            setSelectedCases(new Set(validCases.map((_, i) => i)));
 
             pushToast({
                 title: "Generated successfully",
-                message: `Created ${result.data.length} test case${result.data.length === 1 ? "" : "s"}. Review and add them below.`,
+                message: `Created ${validCases.length} test case${validCases.length === 1 ? "" : "s"} (${functionalCases.length} functional, ${securityCases.length} security). Review and add them below.`,
                 variant: "success",
             });
         } catch (err) {
+            console.error("Generation error:", err);
             const message = err instanceof Error ? err.message : "Unknown error occurred";
             setError(message);
             pushToast({
@@ -131,13 +222,51 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
             return;
         }
 
-        // Create new test cases
-        const newTestCases = casesToAdd.map((testCase, index) => ({
-            id: `tc-${Date.now()}-${index}`,
-            input: testCase.input,
-            expectedOutput: testCase.expected,
-            variables: {},
-        }));
+        // Create new test cases with defensive field mapping
+        const newTestCases = casesToAdd.map((testCase, index) => {
+            console.log("RAW TC:", testCase);
+
+            const mappedObject = {
+                id: testCase.id || `TC-${index + 1}`,
+
+                // Core values
+                input: testCase.input || testCase.title || "",
+                expectedOutput: testCase.expectedOutput || testCase.expectedResult || "",
+
+                // UI required fields
+                title: testCase.title || testCase.input || "Untitled Test Case",
+                description:
+                    testCase.description ||
+                    (testCase.input
+                        ? `Test scenario: ${testCase.input}`
+                        : "No description provided"),
+                steps: Array.isArray(testCase.steps)
+                    ? testCase.steps
+                    : (typeof testCase.input === "string"
+                        ? testCase.input
+                            .split(".")
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                        : ["No steps provided"]),
+                expectedResult:
+                    testCase.expectedResult ||
+                    testCase.expectedOutput ||
+                    "No expected result",
+                severity: testCase.severity || "Medium",
+                riskExplanation:
+                    testCase.riskExplanation ||
+                    "Potential issue if functionality does not behave as expected.",
+                suggestedFix:
+                    testCase.suggestedFix ||
+                    "Investigate input handling and validation logic.",
+
+                type: testCase.type || "functional",
+                variables: {},
+            };
+
+            console.log("FINAL UI OBJECT:", mappedObject);
+            return mappedObject;
+        });
 
         // Add to workspace
         setTestCases((prev) => [...prev, ...newTestCases]);
@@ -174,6 +303,7 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
         setSelectedCases(new Set());
         setError(null);
         setCount(10);
+        setActiveTab('functional');
     };
 
     /**
@@ -296,36 +426,99 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                                     </p>
                                 </div>
                                 <button
-                                    onClick={() => setSelectedCases(new Set(generatedCases.map((_, i) => i)))}
+                                    onClick={() => {
+                                        const newSelected = new Set(selectedCases);
+                                        currentCases.forEach((testCase) => {
+                                            const globalIndex = generatedCases.findIndex(gc => gc === testCase);
+                                            newSelected.add(globalIndex);
+                                        });
+                                        setSelectedCases(newSelected);
+                                    }}
                                     className="text-sm font-bold text-orange-600 hover:text-orange-700 dark:text-orange-400"
                                 >
-                                    Select All
+                                    Select All ({activeTab})
+                                </button>
+                            </div>
+
+                            {/* Tabs */}
+                            <div className="flex gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
+                                <button
+                                    onClick={() => setActiveTab('functional')}
+                                    className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition ${
+                                        activeTab === 'functional'
+                                            ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-white'
+                                            : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                                    }`}
+                                >
+                                    Functional ({functionalCases.length})
+                                </button>
+                                <button
+                                    onClick={() => setActiveTab('security')}
+                                    className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition ${
+                                        activeTab === 'security'
+                                            ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-white'
+                                            : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                                    }`}
+                                >
+                                    Security ({securityCases.length})
                                 </button>
                             </div>
 
                             {/* Results List */}
                             <div className="max-h-96 space-y-3 overflow-y-auto">
-                                {generatedCases.map((testCase, index) => (
-                                    <label
-                                        key={index}
-                                        className="flex cursor-pointer gap-3 rounded-xl border border-zinc-200 bg-white/50 p-4 transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/50"
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedCases.has(index)}
-                                            onChange={() => toggleSelection(index)}
-                                            className="mt-1 h-5 w-5 cursor-pointer rounded border-zinc-300 text-orange-500 dark:border-zinc-600"
-                                        />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                                                {testCase.input}
-                                            </p>
-                                            <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-                                                Expected: {testCase.expected}
-                                            </p>
-                                        </div>
-                                    </label>
-                                ))}
+                                {currentCases.map((testCase, localIndex) => {
+                                    const globalIndex = generatedCases.findIndex(gc => gc === testCase);
+                                    return (
+                                        <label
+                                            key={globalIndex}
+                                            className="flex cursor-pointer gap-3 rounded-xl border border-zinc-200 bg-white/50 p-4 transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/50"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedCases.has(globalIndex)}
+                                                onChange={() => toggleSelection(globalIndex)}
+                                                className="mt-1 h-5 w-5 cursor-pointer rounded border-zinc-300 text-orange-500 dark:border-zinc-600"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 mb-1">
+                                                    <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded">
+                                                        {testCase.id}
+                                                    </span>
+                                                    <span className="text-xs text-zinc-500 dark:text-zinc-500">
+                                                        {testCase.type}
+                                                    </span>
+                                                </div>
+                                                <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                                                    {testCase.title || testCase.input || "Untitled Test Case"}
+                                                </p>
+                                                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                                                    {testCase.description || "No description provided"}
+                                                </p>
+                                                <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
+                                                    Expected: {testCase.expectedResult || testCase.expected || "No expected result"}
+                                                </p>
+                                                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
+                                                    Severity: {testCase.severity || "Low"}
+                                                </p>
+                                                {Array.isArray(testCase.steps) && testCase.steps.length > 0 && (
+                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
+                                                        Steps: {testCase.steps.length}
+                                                    </p>
+                                                )}
+                                                {(testCase.riskExplanation || testCase.risk) && (
+                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
+                                                        Risk: {testCase.riskExplanation || testCase.risk}
+                                                    </p>
+                                                )}
+                                                {(testCase.suggestedFix || testCase.fix) && (
+                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
+                                                        Fix: {testCase.suggestedFix || testCase.fix}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </label>
+                                    );
+                                })}
                             </div>
 
                             {/* Results Actions */}

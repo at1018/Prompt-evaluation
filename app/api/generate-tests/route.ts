@@ -9,7 +9,7 @@ interface GenerateTestsRequest {
 
 interface SuccessResponse {
     success: true;
-    data: Array<{ input: string; expected: string }>;
+    data: Array<{ input: string; expected: string; type: 'functional' | 'security' }>;
 }
 
 interface ErrorResponse {

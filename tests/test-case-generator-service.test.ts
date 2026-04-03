@@ -28,38 +28,42 @@ describe("generateTestCases", () => {
         const { generateTestCases } = await import("@/server/services/test-case-generator-service");
 
         generateTextMock.mockResolvedValue({
-            text: `Here you go:
-            [
-              {"input":"  first  ","expectedOutput":"  one  "},
-              {"input":"second","expectedOutput":"two"},
-              {"input":"","expectedOutput":"skip"},
-              {"input":"bad","expectedOutput":1}
-            ]`,
+            text: `{
+  "functional": [
+    {"id": "TC-001", "title": "Test", "description": "Test", "steps": ["Step"], "expectedResult": "Result", "severity": "Low", "riskExplanation": "Risk", "suggestedFix": "Fix"},
+    {"id": "TC-002", "title": "Test2", "description": "Test2", "steps": ["Step2"], "expectedResult": "Result2", "severity": "Medium", "riskExplanation": "Risk2", "suggestedFix": "Fix2"}
+  ],
+  "security": []
+}`,
         });
 
-        const testCases = await generateTestCases("System prompt", "Sample", 99);
+        const result = await generateTestCases("System prompt", "Sample", 99);
 
-        expect(testCases).toEqual([
-            { input: "first", expectedOutput: "one" },
-            { input: "second", expectedOutput: "two" },
-        ]);
+        expect(result).toEqual({
+            functional: [
+                { id: "TC-001", title: "Test", description: "Test", steps: ["Step"], expectedResult: "Result", severity: "Low", riskExplanation: "Risk", suggestedFix: "Fix" },
+                { id: "TC-002", title: "Test2", description: "Test2", steps: ["Step2"], expectedResult: "Result2", severity: "Medium", riskExplanation: "Risk2", suggestedFix: "Fix2" }
+            ],
+            security: []
+        });
         expect(getModelMock).toHaveBeenCalledTimes(1);
         expect(generateTextMock).toHaveBeenCalledWith(
             expect.objectContaining({
                 model: { id: "mock-model" },
                 temperature: 0.3,
-                prompt: expect.stringContaining("generate 20 diverse and challenging test cases"),
+                prompt: expect.stringContaining("Generate 20 functional test cases"),
             })
         );
     });
 
-    it("throws when no valid test cases are generated", async () => {
+    it("returns empty arrays when no valid test cases are generated", async () => {
         const { generateTestCases } = await import("@/server/services/test-case-generator-service");
 
         generateTextMock.mockResolvedValue({
-            text: '[{"input":" ","expectedOutput":" "}]',
+            text: '{"functional":[],"security":[]}',
         });
 
-        await expect(generateTestCases("Prompt", "Sample", 1)).rejects.toThrow("No valid test cases were generated");
+        const result = await generateTestCases("Prompt", "Sample", 1);
+        expect(result).toEqual({ functional: [], security: [] });
     });
 });

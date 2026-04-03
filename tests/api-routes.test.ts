@@ -81,7 +81,10 @@ describe("API routes", () => {
 
     it("returns generated test cases when the payload is valid", async () => {
         const { POST } = await import("@/app/api/generate-test-cases/route");
-        generateTestCasesMock.mockResolvedValue([{ input: "hello", expectedOutput: "hi" }]);
+        generateTestCasesMock.mockResolvedValue({
+            functional: [{ id: "TC-001", title: "Test", description: "Test", steps: ["Step"], expectedResult: "Result", severity: "Low", riskExplanation: "Risk", suggestedFix: "Fix" }],
+            security: []
+        });
 
         const response = await POST(new Request("http://localhost/api/generate-test-cases", {
             method: "POST",
@@ -94,7 +97,10 @@ describe("API routes", () => {
 
         expect(response.status).toBe(200);
         await expect(response.json()).resolves.toEqual({
-            testCases: [{ input: "hello", expectedOutput: "hi" }],
+            testCases: {
+                functional: [{ id: "TC-001", title: "Test", description: "Test", steps: ["Step"], expectedResult: "Result", severity: "Low", riskExplanation: "Risk", suggestedFix: "Fix" }],
+                security: []
+            },
         });
         expect(generateTestCasesMock).toHaveBeenCalledWith("Prompt", "Hello", 2, {
             providerId: undefined,

@@ -1,15 +1,27 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { MessageSquarePlus, Trash2 } from "lucide-react";
 import { OutputValidationType, TestCase } from "@/shared/types";
 import { useTranslations } from "next-intl";
 import { extractVariables } from "@/shared/lib/utils";
 
+interface FormData {
+    id: string;
+    title: string;
+    input: string;
+    description: string;
+    steps: string;
+    expectedResult: string;
+    severity: "Low" | "Medium" | "High";
+    riskExplanation: string;
+    suggestedFix: string;
+}
+
 interface TestCaseItemProps {
     tc: TestCase;
     index: number;
-    updateTestCase: (id: string, field: keyof TestCase, value: string) => void;
+    updateTestCase: (id: string, field: keyof TestCase, value: string | string[]) => void;
     updateVariable: (id: string, key: string, value: string) => void;
     updateOutputValidation: (id: string, type: OutputValidationType, value?: string) => void;
     addConversationTurn: (id: string) => void;
@@ -19,6 +31,20 @@ interface TestCaseItemProps {
     systemPrompt: string;
     userInputTemplate: string;
 }
+
+const mapTestCaseToForm = (testCase: TestCase): FormData => ({
+    id: testCase.id || '',
+    title: testCase.title || testCase.input || '',
+    input: testCase.input || '',
+    description: testCase.description || '',
+    steps: Array.isArray(testCase.steps)
+        ? testCase.steps.join('\n')
+        : testCase.steps || '',
+    expectedResult: testCase.expectedResult || testCase.expectedOutput || '',
+    severity: testCase.severity || 'Low',
+    riskExplanation: testCase.riskExplanation || testCase.risk || '',
+    suggestedFix: testCase.suggestedFix || testCase.fix || ''
+});
 
 export const TestCaseItem = React.memo(({
     tc,
@@ -37,11 +63,42 @@ export const TestCaseItem = React.memo(({
     const validationType = tc.outputValidation?.type || "none";
     const requiresValidationValue = validationType === "contains" || validationType === "starts_with" || validationType === "regex";
 
+    // Form state - initialize with mapping function
+    const [formData, setFormData] = useState<FormData>(() => mapTestCaseToForm(tc));
+
     // Detect variables from both prompts
     const variables = Array.from(new Set([
         ...extractVariables(systemPrompt),
         ...extractVariables(userInputTemplate)
     ]));
+
+    // Auto-fill form when test case changes
+    useEffect(() => {
+        if (!tc) return;
+
+        console.log("UI RECEIVED:", tc);
+
+        setFormData(mapTestCaseToForm(tc));
+    }, [tc]);
+
+    // Handle form field changes
+    const handleFieldChange = (field: keyof FormData, value: string) => {
+        setFormData(prev => ({ ...prev, [field]: value }));
+
+        // Update the backend state
+        if (field === 'steps') {
+            updateTestCase(tc.id, 'steps', value.split('\n').filter(step => step.trim()));
+        } else if (field === 'expectedResult') {
+            updateTestCase(tc.id, 'expectedResult', value);
+            updateTestCase(tc.id, 'expectedOutput', value); // Also update legacy field
+        } else if (field === 'riskExplanation') {
+            updateTestCase(tc.id, 'riskExplanation', value);
+        } else if (field === 'suggestedFix') {
+            updateTestCase(tc.id, 'suggestedFix', value);
+        } else {
+            updateTestCase(tc.id, field as keyof TestCase, value);
+        }
+    };
 
     return (
         <div className="flex flex-col gap-4 rounded-3xl relative group bg-white/40 dark:bg-zinc-900/40 border border-zinc-200/50 dark:border-zinc-800/50 p-6 transition-all hover:bg-white/60 dark:hover:bg-zinc-900/60 shadow-lg">
@@ -71,8 +128,8 @@ export const TestCaseItem = React.memo(({
                     <div className="space-y-2">
                         <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Input Context</label>
                         <textarea
-                            value={tc.input}
-                            onChange={(e) => updateTestCase(tc.id, "input", e.target.value)}
+                            value={formData.input}
+                            onChange={(e) => handleFieldChange('input', e.target.value)}
                             className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 min-h-[100px] text-sm transition-all resize-none shadow-inner"
                             placeholder="Enter test scenario..."
                         />
@@ -164,12 +221,11 @@ export const TestCaseItem = React.memo(({
                 <div className="space-y-2">
                     <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Expected Output</label>
                     <textarea
-                        value={tc.expectedOutput}
-                        onChange={(e) => updateTestCase(tc.id, "expectedOutput", e.target.value)}
+                        value={formData.expectedResult}
+                        onChange={(e) => handleFieldChange('expectedResult', e.target.value)}
                         className="w-full h-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all resize-none shadow-inner"
                         placeholder="Expected behavior..."
                     />
-                </div>
                     <div className="space-y-3 rounded-2xl border border-zinc-200/70 bg-white/70 p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/70">
                         <div className="space-y-1">
                             <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider">Structured Validation</label>
@@ -204,9 +260,113 @@ export const TestCaseItem = React.memo(({
                             />
                         )}
                     </div>
+                </div>
+
+                {/* Structured Test Case Details */}
+                <div className="mt-6 space-y-4">
+                    <div className="border-t border-zinc-200/50 pt-4 dark:border-zinc-800/50">
+                        <h4 className="text-sm font-bold text-zinc-700 dark:text-zinc-300 mb-4">Structured Test Case Details</h4>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            {/* ID */}
+                            <div className="space-y-2">
+                                <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Test Case ID</label>
+                                <input
+                                    type="text"
+                                    value={formData.id}
+                                    onChange={(e) => handleFieldChange('id', e.target.value)}
+                                    className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all shadow-inner font-mono"
+                                    placeholder="Unique test case identifier..."
+                                />
+                            </div>
+
+                            {/* Title */}
+                            <div className="space-y-2">
+                                <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Test Case Title</label>
+                                <input
+                                    type="text"
+                                    value={formData.title}
+                                    onChange={(e) => handleFieldChange('title', e.target.value)}
+                                    className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all shadow-inner"
+                                    placeholder="Brief test case title..."
+                                />
+                            </div>
+
+                            {/* Severity */}
+                            <div className="space-y-2">
+                                <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Severity</label>
+                                <select
+                                    value={formData.severity}
+                                    onChange={(e) => handleFieldChange('severity', e.target.value as "Low" | "Medium" | "High")}
+                                    className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all shadow-inner"
+                                >
+                                    <option value="Low">Low</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="High">High</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        {/* Description */}
+                        <div className="space-y-2 mt-4">
+                            <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Description</label>
+                            <textarea
+                                value={formData.description}
+                                onChange={(e) => handleFieldChange('description', e.target.value)}
+                                className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all resize-none shadow-inner min-h-[80px]"
+                                placeholder="Detailed description of the test case..."
+                            />
+                        </div>
+
+                        {/* Steps */}
+                        <div className="space-y-2 mt-4">
+                            <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Test Steps</label>
+                            <textarea
+                                value={formData.steps}
+                                onChange={(e) => handleFieldChange('steps', e.target.value)}
+                                className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all resize-none shadow-inner min-h-[100px]"
+                                placeholder={`Step 1: Do something
+Step 2: Verify result
+Step 3: Check outcome...`}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+                            {/* Expected Result */}
+                            <div className="space-y-2">
+                                <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Expected Result</label>
+                                <textarea
+                                    value={formData.expectedResult}
+                                    onChange={(e) => handleFieldChange('expectedResult', e.target.value)}
+                                    className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all resize-none shadow-inner min-h-[80px]"
+                                    placeholder="What should happen..."
+                                />
+                            </div>
+
+                            {/* Risk Explanation */}
+                            <div className="space-y-2">
+                                <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Risk Explanation</label>
+                                <textarea
+                                    value={formData.riskExplanation}
+                                    onChange={(e) => handleFieldChange('riskExplanation', e.target.value)}
+                                    className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all resize-none shadow-inner min-h-[80px]"
+                                    placeholder="What could go wrong..."
+                                />
+                            </div>
+                        </div>
+
+                        {/* Suggested Fix */}
+                        <div className="space-y-2 mt-4">
+                            <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Suggested Fix</label>
+                            <textarea
+                                value={formData.suggestedFix}
+                                onChange={(e) => handleFieldChange('suggestedFix', e.target.value)}
+                                className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all resize-none shadow-inner min-h-[80px]"
+                                placeholder="How to fix the issue..."
+                            />
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     );
 });
-
-TestCaseItem.displayName = "TestCaseItem";

@@ -57,7 +57,7 @@ interface DashboardWorkspaceContextValue {
     pushToast: (toast: Omit<ToastItem, "id">) => void;
     runEvaluation: () => Promise<void>;
     addTestCase: () => void;
-    updateTestCase: (id: string, field: keyof TestCase, value: string) => void;
+    updateTestCase: (id: string, field: keyof TestCase, value: string | string[]) => void;
     updateVariable: (id: string, key: string, value: string) => void;
     updateOutputValidation: (id: string, type: OutputValidationType, value?: string) => void;
     addConversationTurn: (id: string, role?: ConversationTurnRole) => void;
@@ -357,10 +357,21 @@ export function DashboardWorkspaceProvider({ children }: { children: React.React
     };
 
     const addTestCase = () => {
-        setTestCases((current) => [...current, { id: crypto.randomUUID(), input: "", expectedOutput: "" }]);
+        setTestCases((current) => [...current, {
+            id: crypto.randomUUID(),
+            input: "",
+            expectedOutput: "",
+            title: "",
+            description: "",
+            steps: [],
+            expectedResult: "",
+            severity: "Low" as const,
+            riskExplanation: "",
+            suggestedFix: ""
+        }]);
     };
 
-    const updateTestCase = (id: string, field: keyof TestCase, value: string) => {
+    const updateTestCase = (id: string, field: keyof TestCase, value: string | string[]) => {
         setTestCases((current) => current.map((testCase) => (testCase.id === id ? { ...testCase, [field]: value } : testCase)));
     };
 

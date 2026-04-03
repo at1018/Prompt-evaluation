@@ -14,6 +14,14 @@ export interface TestCase {
     variables?: Record<string, string>;
     outputValidation?: OutputValidationConfig;
     conversation?: ConversationTurn[];
+    // Structured test case fields
+    title?: string;
+    description?: string;
+    steps?: string[];
+    expectedResult?: string;
+    severity?: "Low" | "Medium" | "High";
+    riskExplanation?: string;
+    suggestedFix?: string;
 }
 
 export type ConversationTurnRole = "user" | "assistant" | "tool";

@@ -92,20 +92,86 @@ export function TestCasesSection({
             console.log("SECURITY:", security);
 
             // Map functional test cases
-            const functionalCases = functional.map((tc) => ({
-                id: crypto.randomUUID(),
-                input: tc.steps?.join(' ') || tc.title || '',
-                expectedOutput: tc.expectedResult || '',
-                type: 'functional' as const
-            }));
+            const functionalCases = functional.map((tc, index) => {
+                const mappedObject = {
+                    id: tc.id || `TC-${index + 1}`,
+
+                    title: tc.title || "Untitled Test Case",
+
+                    description:
+                        tc.description ||
+                        (tc.title ? `Test scenario: ${tc.title}` : "No description provided"),
+
+                    steps:
+                        Array.isArray(tc.steps)
+                            ? tc.steps
+                            : ["No steps provided"],
+
+                    expectedResult:
+                        tc.expectedResult || "No expected result",
+
+                    severity:
+                        tc.severity || "Medium",
+
+                    riskExplanation:
+                        tc.riskExplanation || "No risk provided",
+
+                    suggestedFix:
+                        tc.suggestedFix || "No fix provided",
+
+                    // Keep compatibility with existing logic
+                    input: tc.steps?.join(" ") || tc.title || "",
+                    expectedOutput: tc.expectedResult || "",
+
+                    type: tc.type || "functional",
+
+                    variables: {}
+                };
+
+                console.log("FINAL UI OBJECT (functional):", mappedObject);
+                return mappedObject;
+            });
 
             // Map security test cases
-            const securityCases = security.map((tc) => ({
-                id: crypto.randomUUID(),
-                input: tc.steps?.join(' ') || tc.title || '',
-                expectedOutput: tc.expectedResult || '',
-                type: 'security' as const
-            }));
+            const securityCases = security.map((tc, index) => {
+                const mappedObject = {
+                    id: tc.id || `TC-${index + 1}`,
+
+                    title: tc.title || "Untitled Test Case",
+
+                    description:
+                        tc.description ||
+                        (tc.title ? `Test scenario: ${tc.title}` : "No description provided"),
+
+                    steps:
+                        Array.isArray(tc.steps)
+                            ? tc.steps
+                            : ["No steps provided"],
+
+                    expectedResult:
+                        tc.expectedResult || "No expected result",
+
+                    severity:
+                        tc.severity || "Medium",
+
+                    riskExplanation:
+                        tc.riskExplanation || "No risk provided",
+
+                    suggestedFix:
+                        tc.suggestedFix || "No fix provided",
+
+                    // Keep compatibility with existing logic
+                    input: tc.steps?.join(" ") || tc.title || "",
+                    expectedOutput: tc.expectedResult || "",
+
+                    type: tc.type || "security",
+
+                    variables: {}
+                };
+
+                console.log("FINAL UI OBJECT (security):", mappedObject);
+                return mappedObject;
+            });
 
             // Merge both into test cases
             const newCases = [...functionalCases, ...securityCases];
