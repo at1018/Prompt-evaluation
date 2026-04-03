@@ -491,41 +491,84 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                                                 className="mt-1 h-5 w-5 cursor-pointer rounded border-zinc-300 text-orange-500 dark:border-zinc-600"
                                             />
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-2 mb-1">
+                                                {/* Header: ID and Type */}
+                                                <div className="flex items-center gap-2 mb-3">
                                                     <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded">
                                                         {testCase.id}
                                                     </span>
-                                                    <span className="text-xs text-zinc-500 dark:text-zinc-500">
+                                                    <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase">
                                                         {testCase.type}
                                                     </span>
                                                 </div>
-                                                <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                                                    {testCase.title || testCase.input || "Untitled Test Case"}
-                                                </p>
-                                                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                                                    {testCase.description || "No description provided"}
-                                                </p>
-                                                <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-                                                    Expected: {testCase.expectedResult || testCase.expected || "No expected result"}
-                                                </p>
-                                                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
-                                                    Severity: {testCase.severity || "Low"}
-                                                </p>
-                                                {Array.isArray(testCase.steps) && testCase.steps.length > 0 && (
-                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
-                                                        Steps: {testCase.steps.length}
-                                                    </p>
-                                                )}
-                                                {(testCase.riskExplanation || testCase.risk) && (
-                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
-                                                        Risk: {testCase.riskExplanation || testCase.risk}
-                                                    </p>
-                                                )}
-                                                {(testCase.suggestedFix || testCase.fix) && (
-                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
-                                                        Fix: {testCase.suggestedFix || testCase.fix}
-                                                    </p>
-                                                )}
+
+                                                {/* TOP SECTION: Structured Fields */}
+                                                <div className="bg-white/60 dark:bg-zinc-800/40 rounded-lg p-3 space-y-2 mb-3">
+                                                    {/* Title */}
+                                                    <div>
+                                                        <p className="text-xs font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Title</p>
+                                                        <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                                                            {testCase.title || testCase.input || "Untitled Test Case"}
+                                                        </p>
+                                                    </div>
+
+                                                    {/* Description */}
+                                                    {testCase.description && (
+                                                        <div>
+                                                            <p className="text-xs font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Description</p>
+                                                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                                                                {testCase.description}
+                                                            </p>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Steps */}
+                                                    {Array.isArray(testCase.steps) && testCase.steps.length > 0 && (
+                                                        <div>
+                                                            <p className="text-xs font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Steps</p>
+                                                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                                                                {testCase.steps.length} step{testCase.steps.length !== 1 ? 's' : ''}
+                                                            </p>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Expected Result */}
+                                                    {testCase.expectedResult && (
+                                                        <div>
+                                                            <p className="text-xs font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Expected Result</p>
+                                                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                                                                {testCase.expectedResult}
+                                                            </p>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Severity */}
+                                                    <div>
+                                                        <p className="text-xs font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Severity</p>
+                                                        <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                                                            {testCase.severity || "Low"}
+                                                        </p>
+                                                    </div>
+
+                                                    {/* Risk Explanation */}
+                                                    {(testCase.riskExplanation || testCase.risk) && (
+                                                        <div>
+                                                            <p className="text-xs font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Risk</p>
+                                                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                                                                {testCase.riskExplanation || testCase.risk}
+                                                            </p>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Suggested Fix */}
+                                                    {(testCase.suggestedFix || testCase.fix) && (
+                                                        <div>
+                                                            <p className="text-xs font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Suggested Fix</p>
+                                                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                                                                {testCase.suggestedFix || testCase.fix}
+                                                            </p>
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
                                         </label>
                                     );
