@@ -8,8 +8,8 @@ export interface LLMProviderOption {
 
 export interface TestCase {
     id: string;
-    input: string;
-    expectedOutput: string;
+    input?: string;
+    expectedOutput?: string;
     type?: 'functional' | 'security';
     variables?: Record<string, string>;
     outputValidation?: OutputValidationConfig;

@@ -17,6 +17,12 @@ export async function compareEvaluationRequests({ left, right }: CompareRequests
     const rightResultsMap = new Map(rightResults.map((result) => [result.testCaseId, result]));
 
     const cases: ComparisonCaseResult[] = left.testCases.map((testCase) => {
+        const normalizedTestCase = {
+            ...testCase,
+            input: (testCase.input?.trim() || testCase.title?.trim() || ''),
+            expectedOutput: (testCase.expectedOutput?.trim() || testCase.expectedResult?.trim() || ''),
+        };
+
         const fallbackResult = createFallbackEvaluationResult({
             testCaseId: testCase.id,
             validationType: testCase.outputValidation?.type || "none",
@@ -46,8 +52,8 @@ export async function compareEvaluationRequests({ left, right }: CompareRequests
 
         return {
             testCaseId: testCase.id,
-            input: testCase.input,
-            expectedOutput: testCase.expectedOutput,
+            input: normalizedTestCase.input,
+            expectedOutput: normalizedTestCase.expectedOutput,
             left: leftResult,
             right: rightResult,
             overallDelta,

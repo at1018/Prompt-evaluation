@@ -64,6 +64,45 @@ describe("evaluatePrompt", () => {
         expect(result.metrics.costUsd).toBeGreaterThan(0);
     });
 
+    it("normalizes legacy title and expectedResult fields before evaluation", async () => {
+        const { evaluatePrompt } = await import("@/server/services/evaluation-service");
+
+        getResponseMock.mockResolvedValue({
+            text: '{"answer":"hi"}',
+            usage: { inputTokens: 1000, outputTokens: 500, totalTokens: 1500 },
+        });
+        getEmbeddingMock
+            .mockResolvedValueOnce([1, 0])
+            .mockResolvedValueOnce([1, 0]);
+        getSemanticScoreMock.mockResolvedValue(90);
+        getRubricScoresMock.mockResolvedValue([
+            { rubricId: "accuracy", name: "Accuracy", score: 90, weight: 1, reasoning: "Good" },
+        ]);
+
+        const request: EvaluationRequest = {
+            systemPrompt: "You are helpful",
+            userInput: "{{input}}",
+            testCases: [
+                {
+                    id: "tc-legacy",
+                    title: "Legacy test title",
+                    expectedResult: '{"answer":"hi"}',
+                    outputValidation: { type: "json" },
+                },
+            ],
+            batchSize: 1,
+            threshold: 85,
+            modelId: "anthropic.claude-3-sonnet-20240229-v1:0",
+            rubrics: [{ id: "accuracy", name: "Accuracy", description: "Correctness", weight: 1, enabled: true }],
+        };
+
+        const [result] = await evaluatePrompt(request);
+
+        expect(result.status).toBe("pass");
+        expect(result.validation.passed).toBe(true);
+        expect(result.overallScore).toBeGreaterThan(0);
+    });
+
     it("fails when structured validation fails even with a high score", async () => {
         const { evaluatePrompt } = await import("@/server/services/evaluation-service");
 

@@ -52,7 +52,7 @@ export function TestCasesSection({
             const response = await fetch("/api/generate-test-cases", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ sampleInput, systemPrompt, providerId, modelId }),
+                body: JSON.stringify({ sampleInput, systemPrompt: systemPrompt || "", providerId, modelId }),
             });
             const data = await response.json();
             if (!response.ok) {

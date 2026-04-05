@@ -32,7 +32,11 @@ export function useEvaluation(
 
     const runEvaluation = async () => {
         const hasValidTestCase = testCases.some(
-            (testCase) => testCase.input.trim().length > 0 && testCase.expectedOutput.trim().length > 0
+            (testCase) => {
+                const input = (testCase.input?.trim() || testCase.title?.trim() || '');
+                const expectedOutput = (testCase.expectedOutput?.trim() || testCase.expectedResult?.trim() || '');
+                return input.length > 0 && expectedOutput.length > 0;
+            }
         );
 
         if (!systemPrompt.trim()) {

@@ -28,7 +28,7 @@ interface GenerateTestCasesModalProps {
 }
 
 export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesModalProps) {
-    const { systemPrompt, userInput, testCases, setTestCases, pushToast } = useDashboardWorkspace();
+    const { systemPrompt, userInput, testCases, setTestCases, pushToast, setSystemPrompt } = useDashboardWorkspace();
 
     // Form state
     const [count, setCount] = useState(10);
@@ -79,7 +79,7 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
         const MAX_RETRIES = 3;
 
         try {
-            const sampleInput = systemPrompt;
+            const sampleInput = systemPrompt || "";
 
             // Make parallel API calls for functional and security test cases independently
             setLoadingMessage("Generating test cases...");
@@ -379,6 +379,22 @@ export function GenerateTestCasesModal({ isOpen, onClose }: GenerateTestCasesMod
                                 />
                                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                                     Enter a value between 1 and 100
+                                </p>
+                            </div>
+
+                            {/* System Prompt */}
+                            <div>
+                                <label className="block text-sm font-bold text-zinc-900 dark:text-white">
+                                    System Prompt
+                                </label>
+                                <textarea
+                                    value={systemPrompt}
+                                    onChange={(e) => setSystemPrompt(e.target.value)}
+                                    className="mt-2 w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-400/20 disabled:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500 min-h-[100px] resize-none"
+                                    placeholder="System prompt for AI generation..."
+                                />
+                                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                    This system prompt will be used to generate test cases
                                 </p>
                             </div>
 

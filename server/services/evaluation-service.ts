@@ -33,13 +33,20 @@ export async function evaluatePrompt(request: EvaluationRequest): Promise<Evalua
 
     const safeBatchSize = clamp(Number(batchSize) || 1, 1, 20);
     const safeThreshold = clamp(Number(threshold) || 0, 0, 100);
-    const sanitizedTestCases = testCases.filter(
+    const normalizedTestCases = testCases.map((testCase, index) => ({
+        ...testCase,
+        id: testCase.id || `tc-${Date.now()}-${index}`,
+        input: (testCase.input?.trim() || testCase.title?.trim() || ''),
+        expectedOutput: (testCase.expectedOutput?.trim() || testCase.expectedResult?.trim() || ''),
+    }));
+
+    console.log("NORMALIZED TEST CASES:", normalizedTestCases);
+
+    const sanitizedTestCases = normalizedTestCases.filter(
         (testCase) =>
             testCase &&
-            typeof testCase.id === 'string' &&
-            typeof testCase.input === 'string' &&
-            typeof testCase.expectedOutput === 'string' &&
-            testCase.expectedOutput.trim().length > 0
+            testCase.input.length > 0 &&
+            testCase.expectedOutput.length > 0
     );
 
     if (sanitizedTestCases.length === 0) {

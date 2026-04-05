@@ -1,0 +1,48 @@
+Test Case ID,Feature Name,Test Scenario,Test Case Description,Preconditions,Test Steps,Test Data,Expected Result,Actual Result,Status,Priority,Severity,Type,Automation Candidate,Automation Tool,Automation Notes,,,
+TC_EVAL_001,Prompt Evaluation,Successful Evaluation,Verify evaluation completes with valid inputs,Valid provider API key configured, test dataset available,"1. Navigate to dashboard
+2. Enter system prompt
+3. Select provider and model
+4. Upload test cases
+5. Click Evaluate","System prompt: ""You are a helpful assistant""
+Test cases: 3 valid cases with inputs/expected outputs",Evaluation completes, scores displayed, validation passes,,,High,Critical,Functional,Yes,Playwright,"E2E flow: Can automate navigation, form filling, file upload, button clicks, result verification"
+TC_EVAL_002,Prompt Evaluation,Invalid Provider,Verify error handling for invalid provider,Invalid API key configured,"1. Configure invalid provider
+2. Attempt evaluation",Invalid API key,Error message displayed, evaluation fails gracefully,,,High,Major,Negative,Yes,Playwright,"E2E: Configure invalid settings, trigger evaluation, verify error UI",,
+TC_EVAL_003,Prompt Evaluation,Empty Prompt,Verify validation for empty system prompt,Valid setup except empty prompt,"1. Leave system prompt empty
+2. Attempt evaluation",Empty string,Validation error, evaluation blocked,,,Medium,Major,Edge,Yes,Cypress,"E2E: Submit form with empty fields, check validation messages",,
+TC_EVAL_004,Prompt Evaluation,Large Dataset,Verify performance with large test cases,Dataset with 1000+ cases,"1. Upload large dataset
+2. Run evaluation",1000 test cases,Evaluation completes within 5 minutes, no crashes,,,Medium,Minor,Boundary,Partial,Playwright,E2E possible but may need performance monitoring; consider API testing for backend,,
+TC_COMP_001,Prompt Comparison,Side-by-Side Comparison,Verify comparison displays correctly,Two prompt versions available,"1. Navigate to compare
+2. Select two prompts
+3. Run comparison","Two different prompts, same dataset",Results show differences, winner indicated,,,High,Critical,Functional,Yes,Playwright,"E2E: Multi-step workflow, form interactions, result comparison",,
+TC_VAL_001,Output Validation,JSON Validation,Verify JSON schema validation,Prompt expecting JSON output,"1. Configure JSON validation
+2. Run evaluation
+3. Check validation results","JSON schema: {""type"":""object"",""properties"":{""name"":{""type"":""string""}}}",Valid JSON passes, invalid fails,,,High,Major,Functional,Yes,Cypress,"E2E: Configure validation rules, run evaluation, verify validation results in UI",,
+TC_DATA_001,Dataset Management,CSV Import,Verify CSV import functionality,Valid CSV file,"1. Navigate to datasets
+2. Upload CSV
+3. Verify import","CSV with 10 rows, proper headers",All rows imported, no errors,,,Medium,Major,Functional,Yes,Playwright,"E2E: File upload, form submission, data verification in UI",,
+TC_DATA_002,Dataset Management,Invalid CSV,Verify error handling for malformed CSV,Corrupted CSV file,"1. Upload invalid CSV
+2. Attempt import",CSV with missing headers,Error message, import fails,,,Medium,Minor,Negative,Yes,Cypress,"E2E: Upload invalid file, verify error handling and messages",,
+TC_ANALYT_001,Analytics,Trend Display,Verify analytics charts render,Evaluation history available,"1. Navigate to analytics
+2. View trend charts",50+ evaluation results,Charts display correctly, data accurate,,,Low,Minor,Functional,Yes,Playwright,"E2E: Navigate to analytics, verify chart elements render and contain data",,
+TC_REVIEW_001,Human Review,Review Override,Verify reviewer can override AI decision,Completed evaluation,"1. Open review interface
+2. Override decision
+3. Add notes
+4. Save","Evaluation result, reviewer notes",Override saved, reflected in reports,,,Medium,Major,Functional,Yes,Cypress,E2E: Complete workflow from evaluation to review override,,
+TC_SCHED_001,Scheduled Evaluations,Schedule Creation,Verify schedule creation and execution,Valid evaluation config,"1. Create schedule
+2. Wait for execution
+3. Check results","Daily schedule, valid config",Evaluation runs automatically, results stored,,,Low,Minor,Functional,No,,Time-based automation challenging; consider unit tests for scheduling logic,,
+TC_OPT_001,Prompt Optimization,Optimization Suggestion,Verify optimization provides useful suggestions,Poor performing prompt,"1. Run evaluation
+2. Click optimize
+3. Review suggestions",Low-scoring prompt,Relevant improvement suggestions provided,,,Low,Minor,Functional,Yes,Playwright,"E2E: Run evaluation, trigger optimization, verify suggestions appear",,,
+TC_GEN_001,Test Case Generation,Generate Test Cases,Verify generated test cases are usable,Prompt description,"1. Enter prompt description
+2. Generate test cases
+3. Use in evaluation","Description: ""Customer support chatbot""",5+ relevant test cases generated,,,Medium,Major,Functional,Yes,Cypress,"E2E: Form input, API call, verify generated content in UI",,,
+TC_SET_001,Settings,Configuration Persistence,Verify settings save across sessions,Valid configurations,"1. Change settings
+2. Refresh page
+3. Check settings","Custom rubric, provider selection",Settings persist,,,Medium,Minor,Functional,Yes,Playwright,"E2E: Change settings, refresh browser, verify persistence",,,
+TC_UI_001,UI Validation,Form Validation,Verify required field validation,Empty form,"1. Leave required fields empty
+2. Attempt submit","Empty system prompt, no test cases",Validation messages appear, submit blocked,,,High,Major,UI,Yes,Cypress,UI-focused: Form validation testing ideal for Cypress,,
+TC_PERF_001,Performance,Concurrent Evaluations,Verify system handles multiple evaluations,Multiple browser tabs,"1. Open multiple tabs
+2. Run evaluations simultaneously",3 concurrent evaluations,All complete without errors,,,Medium,Minor,Edge,Partial,Playwright,"Possible with multiple browser contexts, but complex; consider load testing tools",,,
+TC_SEC_001,Security,Input Sanitization,Verify XSS prevention,Malicious input,"1. Enter script tags in prompt
+2. Run evaluation",<script>alert('xss')</script>,Script not executed, sanitized,,,High,Critical,Security,Yes,Playwright,"Security testing: Input malicious content, verify no execution",,

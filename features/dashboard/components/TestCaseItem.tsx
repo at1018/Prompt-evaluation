@@ -35,7 +35,7 @@ interface TestCaseItemProps {
 const mapTestCaseToForm = (testCase: TestCase): FormData => ({
     id: testCase.id || '',
     title: testCase.title || testCase.input || '',
-    input: testCase.input || '',
+    input: testCase.input || testCase.title || '',
     description: testCase.description || '',
     steps: Array.isArray(testCase.steps)
         ? testCase.steps.join('\n')
@@ -139,11 +139,15 @@ export const TestCaseItem = React.memo(({
 
                     {/* Title */}
                     <div className="space-y-2">
-                        <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Test Case Title</label>
+                        <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Input Context / Test Case Title</label>
                         <input
                             type="text"
                             value={formData.title}
-                            onChange={(e) => handleFieldChange('title', e.target.value)}
+                            onChange={(e) => {
+                                const value = e.target.value;
+                                handleFieldChange('title', value);
+                                handleFieldChange('input', value);
+                            }}
                             className="w-full bg-zinc-100/50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all shadow-inner"
                             placeholder="Brief test case title..."
                         />
@@ -191,7 +195,7 @@ Step 3: Check outcome...`}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
                     {/* Expected Result */}
                     <div className="space-y-2">
-                        <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Expected Result</label>
+                        <label className="block text-[10px] uppercase font-black text-zinc-400 dark:text-zinc-500 tracking-wider ml-1">Expected Output / Expected Result</label>
                         <textarea
                             value={formData.expectedResult}
                             onChange={(e) => handleFieldChange('expectedResult', e.target.value)}

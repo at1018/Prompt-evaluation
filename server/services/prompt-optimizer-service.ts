@@ -21,14 +21,14 @@ export async function optimizePrompt({
 
     if (providerId === "huggingface") {
         // For Hugging Face, use getResponse
-        const result = await getResponse("", prompt, { providerId, modelId });
+        const result = await getResponse("", currentPrompt, { providerId, modelId });
         text = result.text;
     } else {
         // For other providers, use the standard AI SDK
         const model = getModel({ providerId, modelId });
         const result = await generateText({
             model,
-            prompt,
+            prompt: currentPrompt,
             temperature: 0.2,
         });
         text = result.text;
